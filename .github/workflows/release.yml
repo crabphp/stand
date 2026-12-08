@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag v1.2.3 (or v1.2.3-beta.1) and this builds biabot as one executable
+# Push a tag v1.2.3 (or v1.2.3-beta.1) and this builds Stand as one executable
 # for each platform, with PHP inside, and publishes them as a GitHub release,
 # its notes the CHANGELOG's section for that version.
 # Run it by hand (Actions → Release → Run workflow) to build without releasing.
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: The tag names the version biabot reports, and the CHANGELOG has it
+      - name: The tag names the version Stand reports, and the CHANGELOG has it
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(sed -n "s/.*public const VERSION = '\(.*\)';/\1/p" src/Application.php)
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: phar
-          path: dist/biabot.phar
+          path: dist/stand.phar
 
   binary:
     name: ${{ matrix.target }}
@@ -96,7 +96,7 @@ jobs:
         with:
           path: .build/spc/buildroot/bin/micro.sfx
           key: micro-${{ matrix.target }}-${{ env.SPC_VERSION }}-${{ hashFiles('.build/craft.yml') }}
-      - name: Build PHP and join biabot to it
+      - name: Build PHP and join Stand to it
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SPC: ${{ github.workspace }}/spc
@@ -114,23 +114,23 @@ jobs:
       - name: Smoke test
         run: |
           version=$(sed -n "s/.*public const VERSION = '\(.*\)';/\1/p" src/Application.php)
-          test "$(dist/biabot --version)" = "$version"
-          dist/biabot --help > /dev/null
+          test "$(dist/stand --version)" = "$version"
+          dist/stand --help > /dev/null
           # HTTPS with the system's certificates: Telegram refusing a made-up token means the
           # connection was verified; a certificate failure says "could not be reached".
           export BIA_HOME="$RUNNER_TEMP/bia"
-          out=$(dist/biabot init 1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA 2>&1 || true)
+          out=$(dist/stand init 1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA 2>&1 || true)
           echo "$out"
           echo "$out" | grep -Eq 'Not Found|Unauthorized'
-          ls -l dist/biabot
+          ls -l dist/stand
       - name: Pack
         run: |
-          # Named without the version, so releases/latest/download/biabot-<target>.tar.gz always works.
-          tar czf "dist/biabot-${{ matrix.target }}.tar.gz" -C dist biabot
+          # Named without the version, so releases/latest/download/stand-<target>.tar.gz always works.
+          tar czf "dist/stand-${{ matrix.target }}.tar.gz" -C dist stand
       - uses: actions/upload-artifact@v7
         with:
-          name: biabot-${{ matrix.target }}
-          path: dist/biabot-${{ matrix.target }}.tar.gz
+          name: stand-${{ matrix.target }}
+          path: dist/stand-${{ matrix.target }}.tar.gz
 
   release:
     name: Publish
@@ -148,7 +148,7 @@ jobs:
       - name: Checksums
         run: |
           cd dist
-          sha256sum biabot-*.tar.gz biabot.phar > SHA256SUMS
+          sha256sum stand-*.tar.gz stand.phar > SHA256SUMS
           cat SHA256SUMS
       - name: Create the release
         env:
@@ -161,6 +161,6 @@ jobs:
           case "$version" in *-*) prerelease='--prerelease' ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "biabot $version" \
+            --title "stand $version" \
             --notes-file notes.md \
             $prerelease

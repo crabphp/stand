@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
  * Bia's Markdown, ready for Telegram's rich Markdown, which reads `$…$` as

@@ -2,25 +2,25 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
- * biabot's part of Bia's config, `~/.bia/config.php`: its `biabot` key,
+ * Stand's part of Bia's config, `~/.bia/config.php`: its `stand` key,
  * written the first time with each setting at its default, then changed
  * one setting at a time, the rest of the file left as the user wrote it.
  *
- * The writing is Bia's ConfigFile's, kept here so biabot needs nothing of Bia.
+ * The writing is Bia's ConfigFile's, kept here so Stand needs nothing of Bia.
  */
 final class ConfigFile
 {
-    /** biabot's section, as it is first written: every setting shown. */
+    /** Stand's section, as it is first written: every setting shown. */
     public const SECTION = <<<'PHP'
 
             /*
-            | biabot: Bia on Telegram. `biabot setup` writes this part; change any
+            | stand: Bia on Telegram. `stand setup` writes this part; change any
             | of it by hand.
             */
-            'biabot' => [
+            'stand' => [
                 'telegram' => [
                     // The bot, from @BotFather.
                     'token' => '',
@@ -30,7 +30,7 @@ final class ConfigFile
                     'format' => 'classic',
                 ],
                 // Where Bia works for the bot: its files, and what you send it.
-                'workspace' => '~/biabot',
+                'workspace' => '~/stand',
                 // The bot's own model and how hard it thinks; Bia's own when left out.
                 // 'model' => 'openai/gpt-5',
                 // 'effort' => 'high',
@@ -42,7 +42,7 @@ final class ConfigFile
         PHP;
 
     /**
-     * Sets one of biabot's settings, by its path under `biabot`, as
+     * Sets one of Stand's settings, by its path under `stand`, as
      * `['telegram', 'token']`; the section is written first when there is none.
      *
      * @param list<string> $keys
@@ -56,14 +56,14 @@ final class ConfigFile
         self::ensure($file);
         $code = (string) file_get_contents($file);
         $literal = is_array($value) ? '[' . implode(', ', array_map(static fn (mixed $item): string => var_export((string) $item, true), $value)) . ']' : var_export($value, true);
-        self::write($file, self::checked($file, self::with($code, ['biabot', ...$keys], $literal)));
+        self::write($file, self::checked($file, self::with($code, ['stand', ...$keys], $literal)));
     }
 
-    /** Writes biabot's section, at its defaults, when the config has none. */
+    /** Writes Stand's section, at its defaults, when the config has none. */
     public static function ensure(string $file): void
     {
         $code = is_file($file) && trim((string) file_get_contents($file)) !== '' ? (string) file_get_contents($file) : "<?php\n\nreturn [\n];\n";
-        if (self::has($code, 'biabot')) {
+        if (self::has($code, 'stand')) {
             return;
         }
         $tokens = token_get_all($code);
@@ -79,10 +79,10 @@ final class ConfigFile
                 return;
             }
         }
-        throw new \RuntimeException("{$file} does not return an array: add biabot's part to it by hand.");
+        throw new \RuntimeException("{$file} does not return an array: add Stand's part to it by hand.");
     }
 
-    /** Kept for `biabot init`: the bot's token. */
+    /** Kept for `stand init`: the bot's token. */
     public static function keepToken(string $file, string $token): void
     {
         self::set($file, ['telegram', 'token'], $token);

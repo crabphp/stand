@@ -1,17 +1,17 @@
-# Biabot
+# Stand
 
 Bia on Telegram. You talk to Bia itself, with its config, models, memory
-and sessions, from a Telegram chat. Biabot only carries messages between a
+and sessions, from a Telegram chat. Stand only carries messages between a
 Telegram bot and `bia --stdio`.
 
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/crabphp/biabot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/crabphp/stand/main/install.sh | sh
 ```
 
-It installs biabot, and Bia with it, each one file with PHP inside, in
-`~/.local/bin`; then `biabot setup` asks for:
+It installs Stand, and Bia with it, each one file with PHP inside, in
+`~/.local/bin`; then `stand setup` asks for:
 
 1. **The AI model**: a provider, its key and a model (`bia setup`, Bia's own).
 2. **The bot**: make one with [@BotFather](https://t.me/BotFather) (`/newbot`)
@@ -21,9 +21,9 @@ It installs biabot, and Bia with it, each one file with PHP inside, in
    owner; nobody else gets through.
 4. **Always on**: a systemd user service on Linux (with
    `loginctl enable-linger`, also while you are logged out), a launchd agent
-   on macOS. Its log: `~/.bia/telegram/biabot.log`.
+   on macOS. Its log: `~/.bia/telegram/stand.log`.
 
-Run `biabot setup` again any time: each step already done is kept unless
+Run `stand setup` again any time: each step already done is kept unless
 you ask otherwise.
 
 ## Use
@@ -33,7 +33,7 @@ and it takes it in. Send a photo (a screenshot, a page) and Bia sees it; send
 a file and it is saved in the workspace's `inbox`, for Bia to read. Reply to
 a message, and Bia is told which one. Bia searches the web when your
 model's provider can (`web_search` in Bia's config). Ask it to remind you
-of something, or to do something at a time, once or every day: biabot keeps
+of something, or to do something at a time, once or every day: Stand keeps
 the reminder, and hands it to Bia then, whose answer comes to you by itself.
 `/reminders` lists them, with buttons to pause, resume or cancel each. When Bia asks a question, the choices are buttons.
 `/stop` stops what Bia is doing, `/new` starts a new conversation,
@@ -48,18 +48,18 @@ session, so close one before continuing it in the other.
 
 ## Settings
 
-biabot's settings are the `biabot` part of Bia's config, `~/.bia/config.php`
+Stand's settings are the `stand` part of Bia's config, `~/.bia/config.php`
 (or `$BIA_HOME/config.php`), beside Bia's own: the model and its keys.
-`biabot setup` writes it the first time with each setting shown:
+`stand setup` writes it the first time with each setting shown:
 
 ```php
-'biabot' => [
+'stand' => [
     'telegram' => [
         'token' => '123456:ABC…',     // the bot, from @BotFather
         'owner' => 123456789,         // your Telegram user id; pairing sets it
         'format' => 'classic',        // or 'rich': Telegram's newest messages
     ],
-    'workspace' => '~/biabot',        // where Bia works for the bot
+    'workspace' => '~/stand',        // where Bia works for the bot
     // 'model' => 'openai/gpt-5',     // the bot's own model and effort; Bia's when left out
     // 'effort' => 'high',
     'idle' => 600,                    // seconds a quiet chat keeps its Bia
@@ -67,9 +67,9 @@ biabot's settings are the `biabot` part of Bia's config, `~/.bia/config.php`
 ],
 ```
 
-The workspace is a folder of yours, `~/biabot`: Bia works there for the
+The workspace is a folder of yours, `~/stand`: Bia works there for the
 bot, files you send land in its `inbox`, and its `AGENTS.md`, written the
-first time, sets the bot's tone; change it as you like. biabot's state,
+first time, sets the bot's tone; change it as you like. Stand's state,
 its log and each chat's reminders tool are in `~/.bia/telegram/`.
 
 ## Development

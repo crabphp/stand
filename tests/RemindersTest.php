@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Biabot\Tests;
+namespace Stand\Tests;
 
-use Biabot\Reminders;
+use Stand\Reminders;
 use PHPUnit\Framework\TestCase;
 
 final class RemindersTest extends TestCase
@@ -21,7 +21,7 @@ final class RemindersTest extends TestCase
 
     public function testAMonthlyOneKeepsItsDayPastTheShortMonths(): void
     {
-        $reminders = new Reminders(sys_get_temp_dir() . '/biabot-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
+        $reminders = new Reminders(sys_get_temp_dir() . '/stand-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
         $january = (new \DateTimeImmutable('2027-01-31 09:00'))->getTimestamp();
         $id = $reminders->add(5, 'Pay rent.', $january, 'monthly');
         $reminders->ran($id, $january);
@@ -32,7 +32,7 @@ final class RemindersTest extends TestCase
 
     public function testOneBiaFailedIsTriedAgainWithoutMovingItsTime(): void
     {
-        $reminders = new Reminders(sys_get_temp_dir() . '/biabot-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
+        $reminders = new Reminders(sys_get_temp_dir() . '/stand-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
         $seven = (new \DateTimeImmutable('2026-12-05 07:00'))->getTimestamp();
         $id = $reminders->add(5, 'Weather.', $seven, 'daily');
 
@@ -63,7 +63,7 @@ final class RemindersTest extends TestCase
 
     public function testPausedOnesWaitAndResumeAtTheirNextTime(): void
     {
-        $reminders = new Reminders(sys_get_temp_dir() . '/biabot-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
+        $reminders = new Reminders(sys_get_temp_dir() . '/stand-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');
         $daily = $reminders->add(5, 'Weather.', time() - 3 * 86400 - 60, 'daily');
         $once = $reminders->add(5, 'Call mom.', time() - 10);
         $reminders->add(7, 'Another chat.', time() + 600);
@@ -86,9 +86,9 @@ final class RemindersTest extends TestCase
 
     public function testBiasToolIsAnMcpServer(): void
     {
-        $home = sys_get_temp_dir() . '/biabot-mcp-' . bin2hex(random_bytes(4));
+        $home = sys_get_temp_dir() . '/stand-mcp-' . bin2hex(random_bytes(4));
         mkdir($home . '/telegram', 0700, true);
-        $process = proc_open([PHP_BINARY, dirname(__DIR__) . '/bin/biabot', 'mcp', '--chat', '5'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, [...getenv(), 'BIA_HOME' => $home]);
+        $process = proc_open([PHP_BINARY, dirname(__DIR__) . '/bin/stand', 'mcp', '--chat', '5'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, [...getenv(), 'BIA_HOME' => $home]);
         $ask = static function (array $request) use ($pipes): ?array {
             fwrite($pipes[0], json_encode(['jsonrpc' => '2.0', ...$request]) . "\n");
             fflush($pipes[0]);
@@ -97,7 +97,7 @@ final class RemindersTest extends TestCase
         $call = static fn (array $arguments): array => $ask(['id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'reminders', 'arguments' => $arguments]])['result'];
 
         $init = $ask(['id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass()]]);
-        self::assertSame('biabot', $init['result']['serverInfo']['name']);
+        self::assertSame('stand', $init['result']['serverInfo']['name']);
         $ask(['method' => 'notifications/initialized']);
         self::assertSame('reminders', $ask(['id' => 2, 'method' => 'tools/list'])['result']['tools'][0]['name']);
 

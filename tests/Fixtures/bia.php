@@ -65,7 +65,7 @@ while (($line = fgets(STDIN)) !== false) {
     } elseif ($text === 'args') {
         $at = array_search('--mcp-config', $argv, true);
         $config = $at === false ? null : json_decode((string) file_get_contents($argv[$at + 1]), true);
-        $text = json_encode($config['mcpServers']['biabot']['args'] ?? null);
+        $text = json_encode($config['mcpServers']['stand']['args'] ?? null);
         $out(['type' => 'text_delta', 'text' => $text, 'data' => []]);
     } elseif ($text === 'model') {
         $text = ($option('--model') ?? '-') . ' ' . ($option('--effort') ?? '-');

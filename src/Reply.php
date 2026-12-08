@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
  * One chat's reply as Bia writes it, a message for each step of its work.
@@ -248,7 +248,7 @@ final class Reply
             $this->edit($live, $first, final: true);
         } catch (TelegramError $error) {
             // The message would stay a preview: the whole of it is sent anew.
-            fwrite(STDERR, "biabot: a reply could not be finished in place ({$error->getMessage()}): sent anew\n");
+            fwrite(STDERR, "stand: a reply could not be finished in place ({$error->getMessage()}): sent anew\n");
             $this->classic($first);
         }
         foreach ($parts as $part) {
@@ -294,7 +294,7 @@ final class Reply
                 continue;
             } catch (TelegramError $error) {
                 if ($error->getCode() !== 400) {
-                    fwrite(STDERR, "biabot: a reply was not delivered: {$error->getMessage()}\n");
+                    fwrite(STDERR, "stand: a reply was not delivered: {$error->getMessage()}\n");
                     continue;
                 }
                 // Markup Telegram would not take: the words matter more.
@@ -311,7 +311,7 @@ final class Reply
             $this->telegram->deliver('sendMessage', ['chat_id' => $this->chat, 'text' => Html::from($markdown), 'parse_mode' => 'HTML']);
         } catch (TelegramError $error) {
             if ($error->getCode() !== 400) {
-                fwrite(STDERR, "biabot: a reply was not delivered: {$error->getMessage()}\n");
+                fwrite(STDERR, "stand: a reply was not delivered: {$error->getMessage()}\n");
                 return;
             }
             $this->plain($markdown); // markup Telegram would not take: the words matter more
@@ -323,7 +323,7 @@ final class Reply
         try {
             $this->telegram->deliver('sendMessage', ['chat_id' => $this->chat, 'text' => $text]);
         } catch (TelegramError $error) {
-            fwrite(STDERR, "biabot: a reply was not delivered: {$error->getMessage()}\n");
+            fwrite(STDERR, "stand: a reply was not delivered: {$error->getMessage()}\n");
         }
     }
 }

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
- * Biabot's own few rows, in SQLite: the owner, the pairing code, the last
+ * Stand's own few rows, in SQLite: the owner, the pairing code, the last
  * update read, and each chat's Bia session and whether a reply was under
  * way. Bia keeps everything else.
  */

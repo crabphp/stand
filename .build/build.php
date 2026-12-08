@@ -1,11 +1,11 @@
 <?php
 
-// Packs a production install of biabot into a PHAR: its source, the
+// Packs a production install of Stand into a PHAR: its source, the
 // libraries it loads, and the framework's data files; PHP stripped of
 // comments and whitespace, which nothing reads at run time.
 //
 // Usage: php -d phar.readonly=0 build.php <install-dir> <out.phar>
-// The install dir is a copy of biabot with `composer install --no-dev` run in it.
+// The install dir is a copy of Stand with `composer install --no-dev` run in it.
 
 declare(strict_types=1);
 
@@ -20,7 +20,7 @@ if ($root === '' || !is_file("{$root}/vendor/autoload.php")) {
     exit(1);
 }
 
-/** Paths kept, relative to the install: what biabot can load and the files that code reads. */
+/** Paths kept, relative to the install: what Stand can load and the files that code reads. */
 function kept(string $path): bool
 {
     if (str_starts_with($path, 'src/') || str_starts_with($path, 'vendor/composer/') || $path === 'vendor/autoload.php') {
@@ -36,7 +36,7 @@ function kept(string $path): bool
 }
 
 @unlink($out);
-$phar = new Phar($out, 0, 'biabot.phar');
+$phar = new Phar($out, 0, 'stand.phar');
 $phar->startBuffering();
 $count = 0;
 $before = 0;
@@ -57,11 +57,11 @@ foreach ($files as $file) {
     $count++;
 }
 // The entry point, without its shebang, which a required file would print.
-$phar->addFromString('bin/biabot', (string) preg_replace('/^#!.*\n/', '', (string) file_get_contents("{$root}/bin/biabot")));
+$phar->addFromString('bin/stand', (string) preg_replace('/^#!.*\n/', '', (string) file_get_contents("{$root}/bin/stand")));
 $phar->setStub(<<<'PHP'
     <?php
-    Phar::mapPhar('biabot.phar');
-    require 'phar://biabot.phar/bin/biabot';
+    Phar::mapPhar('stand.phar');
+    require 'phar://stand.phar/bin/stand';
     __HALT_COMPILER();
     PHP);
 $phar->stopBuffering();

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Biabot\Tests;
+namespace Stand\Tests;
 
-use Biabot\Conversation;
-use Biabot\Settings;
-use Biabot\State;
+use Stand\Conversation;
+use Stand\Settings;
+use Stand\State;
 use PHPUnit\Framework\TestCase;
 
 final class ConversationTest extends TestCase
@@ -15,7 +15,7 @@ final class ConversationTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->home = sys_get_temp_dir() . '/biabot-' . bin2hex(random_bytes(4));
+        $this->home = sys_get_temp_dir() . '/stand-' . bin2hex(random_bytes(4));
         mkdir($this->home . '/workspace', 0700, true);
     }
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
  * Telegram refused a call: its description, code, and the seconds to wait

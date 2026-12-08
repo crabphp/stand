@@ -1,23 +1,23 @@
 #!/bin/sh
-# Installs biabot, Bia on Telegram, then sets it up:
+# Installs Stand, Bia on Telegram, then sets it up:
 #
-#   curl -fsSL https://raw.githubusercontent.com/crabphp/biabot/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/crabphp/stand/main/install.sh | sh
 #
 # Both are one file each, PHP inside: Bia (the agent, when it is missing or
-# too old for biabot) and biabot, in BIABOT_INSTALL_DIR (default
-# ~/.local/bin). Then `biabot setup` asks for the AI model, the bot's token
+# too old for Stand) and Stand, in STAND_INSTALL_DIR (default
+# ~/.local/bin). Then `stand setup` asks for the AI model, the bot's token
 # and your Telegram account, and starts it as a service.
 set -eu
 
-# The first Bia whose `bia --stdio` asks its questions of biabot.
+# The first Bia whose `bia --stdio` asks its questions of Stand.
 BIA_NEEDED=0.1.13
 
 main() {
-    dir="${BIABOT_INSTALL_DIR:-$HOME/.local/bin}"
+    dir="${STAND_INSTALL_DIR:-$HOME/.local/bin}"
     case "$(uname -s)" in
         Linux) os=linux ;;
         Darwin) os=macos ;;
-        *) fail "biabot runs on Linux and macOS; on Windows, run this in WSL." ;;
+        *) fail "Stand runs on Linux and macOS; on Windows, run this in WSL." ;;
     esac
     case "$(uname -m)" in
         x86_64 | amd64) arch=x86_64 ;;
@@ -36,7 +36,7 @@ main() {
     else
         fetch crabphp/bia bia
     fi
-    fetch crabphp/biabot biabot
+    fetch crabphp/stand stand
 
     case ":$ORIGINAL_PATH:" in
         *":$dir:"*) ;;
@@ -50,9 +50,9 @@ main() {
     # Its questions are answered here, even with this script piped into sh;
     # with no terminal to ask on (a script, ssh without -t), they wait.
     if (exec < /dev/tty) 2> /dev/null; then
-        "$dir/biabot" setup < /dev/tty
+        "$dir/stand" setup < /dev/tty
     else
-        echo "Next: biabot setup"
+        echo "Next: stand setup"
     fi
 }
 

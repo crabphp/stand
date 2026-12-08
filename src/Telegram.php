@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 use Crab\Engine\Async\Async;
 use Crab\Engine\Async\Cancellation;

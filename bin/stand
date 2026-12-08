@@ -10,4 +10,4 @@ foreach ([__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php
     }
 }
 
-exit(Biabot\Application::run(array_slice($argv, 1)));
+exit(Stand\Application::run(array_slice($argv, 1)));

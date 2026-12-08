@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 use Crab\Engine\Async\Async;
 use Crab\Engine\Async\Cancellation;
@@ -44,7 +44,7 @@ final class Gateway
     private string $username = '';
 
     /**
-     * @param \Closure(string): void $say Tells the person who runs biabot.
+     * @param \Closure(string): void $say Tells the person who runs Stand.
      */
     public function __construct(
         private readonly Settings $settings,
@@ -97,7 +97,7 @@ final class Gateway
                         throw new \RuntimeException('Telegram does not know this bot token: check telegram.token.');
                     }
                     if ($error->getCode() === 409) {
-                        throw new \RuntimeException('Another program reads this bot\'s updates (another biabot, or a webhook): ' . $error->getMessage());
+                        throw new \RuntimeException('Another program reads this bot\'s updates (another Stand, or a webhook): ' . $error->getMessage());
                     }
                     ($this->say)("Telegram: {$error->getMessage()} · trying again");
                     Async::sleep(EventLoop::current(), 3.0, $cancellation);
@@ -428,7 +428,7 @@ final class Gateway
             'Reminders: ' . (($running = array_values(array_filter($reminders, static fn (array $reminder): bool => !$reminder['paused']))) === []
                 ? count($reminders) . (count($reminders) > 0 ? ' paused' : '')
                 : count($reminders) . ' · next ' . date('D j M H:i', $running[0]['at'])) . ' (/reminders)',
-            'Biabot: v' . Application::VERSION . ' · up ' . self::duration(microtime(true) - $this->started) . ' · runs ' . implode(' ', array_map(self::home(...), $this->settings->bia)),
+            'Stand: v' . Application::VERSION . ' · up ' . self::duration(microtime(true) - $this->started) . ' · runs ' . implode(' ', array_map(self::home(...), $this->settings->bia)),
         ];
         if ($status['failure'] !== null) {
             $lines[] = 'Last error, ' . self::duration(microtime(true) - (float) $status['failedAt']) . ' ago: ' . mb_strimwidth($status['failure'], 0, 300, '…');

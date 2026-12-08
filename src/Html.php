@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
  * Bia's Markdown as Telegram's classic HTML: bold, italic, strikethrough,

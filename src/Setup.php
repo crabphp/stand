@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 use Crab\Engine\Async\Cancellation;
 
 /**
- * `biabot setup`: from nothing to a bot to talk to, in four steps. Bia's
+ * `stand setup`: from nothing to a bot to talk to, in four steps. Bia's
  * model (`bia setup`, Bia's own), the bot's token from @BotFather, the
  * owner's account paired by a link or a QR code, and the service that
  * keeps it running. A step already done is kept, unless asked otherwise;
@@ -26,16 +26,16 @@ final class Setup
 
     public function run(Cancellation $cancellation): int
     {
-        $this->say("\e[1mbiabot setup\e[0m · Bia on Telegram");
+        $this->say("\e[1mstand setup\e[0m · Bia on Telegram");
 
         $this->step('1. AI model');
         $bia = self::bia();
         if ($bia === null) {
-            $this->fail('Bia is not installed: curl -fsSL https://raw.githubusercontent.com/crabphp/biabot/main/install.sh | sh');
+            $this->fail('Bia is not installed: curl -fsSL https://raw.githubusercontent.com/crabphp/stand/main/install.sh | sh');
             return 1;
         }
         if (self::interactive([...$bia, 'setup']) !== 0) {
-            $this->fail('Bia has no model that answers yet: run biabot setup again once it has.');
+            $this->fail('Bia has no model that answers yet: run stand setup again once it has.');
             return 1;
         }
 
@@ -61,7 +61,7 @@ final class Setup
                 $this->fail("It stops when you log out. To keep it running, have an admin run: sudo loginctl enable-linger {$user}");
             }
         } else {
-            $this->say('Run biabot, and keep it running, to keep the bot up.');
+            $this->say('Run Stand, and keep it running, to keep the bot up.');
         }
         $this->say('');
         $this->ok("Done. Say hi to @{$name} in Telegram.");
@@ -70,7 +70,7 @@ final class Setup
 
     /**
      * The bot's token: the one kept, or one pasted from @BotFather, checked
-     * with Telegram and kept in the biabot part of Bia's config.
+     * with Telegram and kept in the `stand` part of Bia's config.
      *
      * @return array{Telegram, string}|null The bot, and its name.
      */
@@ -142,7 +142,7 @@ final class Setup
                 $updates = $telegram->call('getUpdates', ['offset' => $offset, 'timeout' => 25, 'allowed_updates' => ['message']], $cancellation);
             } catch (TelegramError $error) {
                 if ($error->getCode() === 409) {
-                    $this->fail('Another program reads this bot\'s messages: stop it (another biabot?), then run setup again.');
+                    $this->fail('Another program reads this bot\'s messages: stop it (another Stand?), then run setup again.');
                     return false;
                 }
                 continue;
@@ -203,7 +203,7 @@ final class Setup
     }
 
     /**
-     * The Telegram part of biabot's settings, as they are now.
+     * The Telegram part of Stand's settings, as they are now.
      *
      * @return array<string, mixed>
      */

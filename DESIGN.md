@@ -1,7 +1,7 @@
-# Biabot — design
+# Stand — design
 
 Bia on Telegram. The user talks to Bia itself: the same config, models,
-memory and sessions as Bia in the terminal. Biabot is a thin gateway: it
+memory and sessions as Bia in the terminal. Stand is a thin gateway: it
 carries messages between Telegram and Bia and does nothing else. One small
 PHP program, no plugin marketplace, no web UI. Each person runs their own
 bot.
@@ -53,10 +53,10 @@ Telegram and the terminal on the same sessions, two runs at once would
 interleave their entries and break tool calls from their results; the
 second is told the session is in use.
 
-## Biabot
+## Stand
 
 ```
-Telegram ⇄ biabot (PHP 8.4, one process on Crab's event loop)
+Telegram ⇄ stand (PHP 8.4, one process on Crab's event loop)
              ├─ Poller    long-polls getUpdates: no webhook, no public URL
              ├─ Guard     only the owner, only private chat
              ├─ Runner    one `bia --stdio` per chat, started in the workspace
@@ -95,21 +95,21 @@ message pays no PHP start, no MCP start and no new connection to the model.
 
 ## Reminders and routines
 
-Biabot keeps them: it is the process that is always up, and the one the
+Stand keeps them: it is the process that is always up, and the one the
 owner manages them through. Bia stays the agent.
 
-- **Kept** in biabot's `state.sqlite`, by chat: the task, its time, how it
+- **Kept** in Stand's `state.sqlite`, by chat: the task, its time, how it
   repeats, and whether it
   is paused. A repeat is hourly, daily, weekdays, weekly or monthly at the
   time of day, or an interval of its own, "every 15 minutes" (a minute at
   least), hours, days or weeks.
-- **Made** by Bia's model, through a tool biabot gives it: `biabot mcp
+- **Made** by Bia's model, through a tool Stand gives it: `stand mcp
   --chat <id>`, a small MCP server with one tool, `reminders` (add, list,
-  cancel, pause, resume). Biabot starts each chat's Bia with
+  cancel, pause, resume). Stand starts each chat's Bia with
   `--mcp-config`, so the tool is there for that run alone, not in Bia's
   own config or in a terminal.
-- **Run** by biabot's scheduler, at the next one's time and every half
-  minute: when one is due and Bia is not busy in its chat, biabot writes it
+- **Run** by Stand's scheduler, at the next one's time and every half
+  minute: when one is due and Bia is not busy in its chat, Stand writes it
   to Bia as a message ("[Reminder #3 the user set: … They are not writing
   now: what you reply is sent to them.]"), and Bia's reply goes out like
   any other. A routine then moves to its next time, past any it missed.
@@ -121,35 +121,35 @@ owner manages them through. Bia stays the agent.
 ```
 ~/.bia/                Bia's folder: settings and state, never worked in
   config.php           Bia's settings, the model, its providers and keys;
-                       and under biabot, biabot's: telegram (token, owner,
+                       and under stand, Stand's: telegram (token, owner,
                        format), workspace, model, effort, idle, bia
   bia.sqlite           Bia's sessions: Telegram chats among them
   telegram/
     state.sqlite       owner, pairing code, update offset; by chat: session,
                        turn in progress; the reminders
     mcp-<chat>.json    the reminders tool, for that chat's Bia (--mcp-config)
-    biabot.log         what the service says
-~/biabot/              the workspace: where Bia works for the bot
+    stand.log         what the service says
+~/stand/              the workspace: where Bia works for the bot
   AGENTS.md            Telegram manners: short replies, plain words
   inbox/<day>/         files and photos sent to the bot
 ```
 
 One memory, one session list with the terminal. A Telegram chat continues
-at the desk with `bia resume <id>`. Bia reads nothing of the `biabot`
-part: biabot's settings sit in Bia's file, and nothing more.
+at the desk with `bia resume <id>`. Bia reads nothing of the `stand`
+part: Stand's settings sit in Bia's file, and nothing more.
 
 ## Setup and running
 
-The `biabot` part of `~/.bia/config.php` takes `telegram.token`, and optionally
-`telegram.owner`, `telegram.format`, `workspace` (`~/biabot`), `model`,
+The `stand` part of `~/.bia/config.php` takes `telegram.token`, and optionally
+`telegram.owner`, `telegram.format`, `workspace` (`~/stand`), `model`,
 `effort`, `bia`, the command that runs Bia (`bia`), and `idle`, the seconds
 a quiet chat keeps its Bia (600).
 
-- Bia is set up first (`bia doctor` passes); biabot has no model settings.
-- `biabot setup` (or `biabot init <token>`) keeps the bot token in the
-  `biabot` part of `~/.bia/config.php`, written the first time with each
+- Bia is set up first (`bia doctor` passes); Stand has no model settings.
+- `stand setup` (or `stand init <token>`) keeps the bot token in the
+  `stand` part of `~/.bia/config.php`, written the first time with each
   setting shown.
-- `biabot` runs in the foreground. `biabot service` writes and starts a
+- `stand` runs in the foreground. `stand service` writes and starts a
   systemd user unit that keeps it running on Linux (with
   `loginctl enable-linger`, so it runs logged out); a launchd agent on macOS.
 - After a restart, polling resumes from the saved offset. A turn cut off by
@@ -167,7 +167,7 @@ Bia runs tools with full permission, so the bot is a shell on the machine.
 ## Build order
 
 1. Bia: session lease, `bia --stdio` (images too), `telegram.token` as a secret, with tests.
-2. Biabot, on top of it.
+2. Stand, on top of it.
 
 ## Not in v1
 

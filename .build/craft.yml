@@ -1,10 +1,10 @@
-# The PHP biabot's binary runs on, built by static-php-cli (`spc craft`): the
-# extensions biabot and the parts of Crab it loads call.
+# The PHP Stand's binary runs on, built by static-php-cli (`spc craft`): the
+# extensions Stand and the parts of Crab it loads call.
 #
 #   ctype, filter, mbstring, pcntl, posix, tokenizer, zlib: called
 #   pdo, pdo_sqlite: its state, the reminders
 #   openssl: HTTPS to Telegram
-#   phar: the binary carries biabot as one
+#   phar: the binary carries Stand as one
 php-version: 8.4
 extensions: ctype,filter,mbstring,openssl,pcntl,pdo,pdo_sqlite,phar,posix,tokenizer,zlib
 sapi: micro

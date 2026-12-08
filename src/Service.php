@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
- * Keeps biabot running: a systemd user service on Linux, a launchd agent
+ * Keeps Stand running: a systemd user service on Linux, a launchd agent
  * on macOS, started now, with the machine (or the login), and again
  * whenever it stops.
  */
 final class Service
 {
-    private const LABEL = 'com.crabphp.biabot';
+    private const LABEL = 'com.crabphp.stand';
 
-    /** Whether this system has a service manager biabot knows. */
+    /** Whether this system has a service manager Stand knows. */
     public static function supported(): bool
     {
         return self::systemd() || PHP_OS_FAMILY === 'Darwin';
@@ -30,10 +30,10 @@ final class Service
         $path = self::path();
         $home = (string) getenv('HOME');
         if (self::systemd()) {
-            $unit = $home . '/.config/systemd/user/biabot.service';
+            $unit = $home . '/.config/systemd/user/stand.service';
             self::write($unit, implode("\n", [
                 '[Unit]',
-                'Description=Biabot: Bia on Telegram',
+                'Description=Stand: Bia on Telegram',
                 'Wants=network-online.target',
                 'After=network-online.target',
                 '',
@@ -56,8 +56,8 @@ final class Service
                 '',
             ]));
             self::run(['systemctl', '--user', 'daemon-reload']);
-            self::run(['systemctl', '--user', 'enable', 'biabot.service']);
-            self::run(['systemctl', '--user', 'restart', 'biabot.service']);
+            self::run(['systemctl', '--user', 'enable', 'stand.service']);
+            self::run(['systemctl', '--user', 'restart', 'stand.service']);
             return 'tail -f ' . self::log();
         }
         if (PHP_OS_FAMILY === 'Darwin') {
@@ -82,7 +82,7 @@ final class Service
             self::run(['launchctl', 'bootstrap', $domain, $plist]);
             return "tail -f {$log}";
         }
-        throw new \RuntimeException('biabot service knows systemd (Linux) and launchd (macOS). Elsewhere, keep `biabot` running yourself.');
+        throw new \RuntimeException('Stand service knows systemd (Linux) and launchd (macOS). Elsewhere, keep `stand` running yourself.');
     }
 
     /**
@@ -107,8 +107,8 @@ final class Service
     /** Stops the service, as while setup reads the bot's messages itself; null when there is none. */
     public static function stop(): ?bool
     {
-        if (self::systemd() && is_file((string) getenv('HOME') . '/.config/systemd/user/biabot.service')) {
-            return self::run(['systemctl', '--user', 'stop', 'biabot.service'], quiet: true);
+        if (self::systemd() && is_file((string) getenv('HOME') . '/.config/systemd/user/stand.service')) {
+            return self::run(['systemctl', '--user', 'stop', 'stand.service'], quiet: true);
         }
         if (PHP_OS_FAMILY === 'Darwin' && is_file((string) getenv('HOME') . '/Library/LaunchAgents/' . self::LABEL . '.plist')) {
             return self::run(['launchctl', 'bootout', 'gui/' . posix_getuid() . '/' . self::LABEL], quiet: true);
@@ -123,7 +123,7 @@ final class Service
         if (!is_dir($directory)) {
             @mkdir($directory, 0700, true);
         }
-        return $directory . '/biabot.log';
+        return $directory . '/stand.log';
     }
 
     private static function systemd(): bool
@@ -132,7 +132,7 @@ final class Service
     }
 
     /**
-     * The PATH the service runs with: this one, and where biabot and Bia are,
+     * The PATH the service runs with: this one, and where Stand and Bia are,
      * so a service started without a login shell finds them.
      */
     private static function path(): string

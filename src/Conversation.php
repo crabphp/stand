@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 use Crab\Engine\Async\Async;
 use Crab\Engine\Async\Task;
@@ -177,7 +177,7 @@ final class Conversation
             return;
         }
         $command = [...$this->settings->bia, '--stdio', '--mcp-config', $this->tools()];
-        // The chat's own choice (/model), else biabot's, else Bia's.
+        // The chat's own choice (/model), else Stand's, else Bia's.
         $model = $this->state->get("model:{$this->chat}") ?? $this->settings->model;
         $effort = $this->state->get("effort:{$this->chat}") ?? $this->settings->effort;
         if ($model !== null) {
@@ -243,14 +243,14 @@ final class Conversation
     }
 
     /**
-     * Biabot's own tools for this chat's Bia, in mcp.json's format: the
-     * reminders, through `biabot mcp`.
+     * Stand's own tools for this chat's Bia, in mcp.json's format: the
+     * reminders, through `stand mcp`.
      */
     private function tools(): string
     {
         $self = Settings::self();
         $file = dirname($this->settings->state()) . "/mcp-{$this->chat}.json";
-        $config = json_encode(['mcpServers' => ['biabot' => [
+        $config = json_encode(['mcpServers' => ['stand' => [
             'command' => $self[0],
             'args' => [...array_slice($self, 1), 'mcp', '--chat', (string) $this->chat],
             'env' => ['BIA_HOME' => $this->settings->home],
@@ -307,7 +307,7 @@ final class Conversation
                 try {
                     $this->handle($event);
                 } catch (\Throwable $error) {
-                    fwrite(STDERR, "biabot: {$error->getMessage()}\n");
+                    fwrite(STDERR, "stand: {$error->getMessage()}\n");
                 }
             }
             $this->reply->flush();
@@ -350,7 +350,7 @@ final class Conversation
                 }
                 break;
             case 'tool_result':
-                if (str_starts_with((string) ($event['name'] ?? ''), 'mcp__biabot__')) {
+                if (str_starts_with((string) ($event['name'] ?? ''), 'mcp__stand__')) {
                     ($this->changed)?->__invoke(); // a reminder planned, paused or cancelled
                 }
                 break;

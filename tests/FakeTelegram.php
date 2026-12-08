@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Biabot\Tests;
+namespace Stand\Tests;
 
-use Biabot\Telegram;
+use Stand\Telegram;
 use Crab\Engine\Async\Async;
 use Crab\Engine\EventLoop;
 use Crab\HttpClient\FakeClient;

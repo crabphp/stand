@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-08)
+
+biabot is now Stand: the repo is crabphp/stand, the command `stand`, its
+settings the `stand` part of `~/.bia/config.php`, its workspace `~/stand`,
+its service `stand.service` (`com.crabphp.stand` on macOS) and its log
+`~/.bia/telegram/stand.log`. To move an install of biabot: stop and remove
+its service, rename the `biabot` key to `stand` and `~/biabot` to `~/stand`,
+then run `stand setup`.
+
 ## 0.2.1 (2026-12-05)
 
 Fixes from a review:

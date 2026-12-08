@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds biabot as one executable, PHP inside, into dist/biabot. The release
+# Builds Stand as one executable, PHP inside, into dist/stand. The release
 # workflow runs it on each platform; run it here the same way.
 #
-#   .build/build.sh            build dist/biabot.phar and dist/biabot
-#   .build/build.sh phar       only dist/biabot.phar
-#   .build/build.sh binary     only dist/biabot, from a dist/biabot.phar built before
+#   .build/build.sh            build dist/stand.phar and dist/stand
+#   .build/build.sh phar       only dist/stand.phar
+#   .build/build.sh binary     only dist/stand, from a dist/stand.phar built before
 #
 # Needs php (8.4, with phar.readonly off for the build) and composer for the
 # PHAR; for the binary, spc (static-php-cli) on PATH or in $SPC, and the
@@ -30,7 +30,7 @@ phar() {
     composer install --no-dev --prefer-dist --classmap-authoritative --no-interaction --no-progress --quiet
     composer show crabphp/framework | grep -E '^versions'
     cd "$root"
-    php -d phar.readonly=0 .build/build.php "$dist/install" "$dist/biabot.phar"
+    php -d phar.readonly=0 .build/build.php "$dist/install" "$dist/stand.phar"
 }
 
 micro() {
@@ -44,10 +44,10 @@ micro() {
 
 binary() {
     micro
-    (cd "$spc_dir" && "$spc" micro:combine "$dist/biabot.phar" --with-micro=buildroot/bin/micro.sfx --output="$dist/biabot")
-    chmod +x "$dist/biabot"
-    "$dist/biabot" --version
-    ls -l "$dist/biabot"
+    (cd "$spc_dir" && "$spc" micro:combine "$dist/stand.phar" --with-micro=buildroot/bin/micro.sfx --output="$dist/stand")
+    chmod +x "$dist/stand"
+    "$dist/stand" --version
+    ls -l "$dist/stand"
 }
 
 case "${1:-all}" in

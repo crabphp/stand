@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Biabot\Tests;
+namespace Stand\Tests;
 
-use Biabot\Gateway;
-use Biabot\Settings;
-use Biabot\State;
+use Stand\Gateway;
+use Stand\Settings;
+use Stand\State;
 use Crab\Engine\Async\Cancellation;
 use PHPUnit\Framework\TestCase;
 
@@ -16,7 +16,7 @@ final class GatewayTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->home = sys_get_temp_dir() . '/biabot-' . bin2hex(random_bytes(4));
+        $this->home = sys_get_temp_dir() . '/stand-' . bin2hex(random_bytes(4));
         mkdir($this->home, 0700, true);
     }
 
@@ -181,7 +181,7 @@ final class GatewayTest extends TestCase
         $fake = new FakeTelegram();
         $state = new State($this->home . '/telegram/state.sqlite');
         $state->set('owner', '5');
-        $reminders = new \Biabot\Reminders($this->home . '/telegram/state.sqlite');
+        $reminders = new \Stand\Reminders($this->home . '/telegram/state.sqlite');
         $due = $reminders->add(5, 'Remind the user to call mom.', time() - 1);
         $routine = $reminders->add(5, 'Tell the user the weather.', time() + 3600, 'daily');
         $fake->batches = [[], [], [FakeTelegram::message(5, '/reminders')]];
@@ -256,7 +256,7 @@ final class GatewayTest extends TestCase
         $fake = new FakeTelegram();
         $state = new State($this->home . '/telegram/state.sqlite');
         $state->set('owner', '5');
-        $reminders = new \Biabot\Reminders($this->home . '/telegram/state.sqlite');
+        $reminders = new \Stand\Reminders($this->home . '/telegram/state.sqlite');
         $id = $reminders->add(5, 'FAILME', time() - 1);
         Run::loop(function (Cancellation $cancellation) use ($fake, $state): void {
             $gateway = new Gateway($this->settings(), $fake->telegram(), $state, static function (): void {});

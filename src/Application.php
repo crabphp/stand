@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 use Crab\Engine\Async\Cancellation;
 use Crab\Engine\Async\CancelledException;
@@ -11,12 +11,12 @@ use Crab\Engine\EventLoop;
 use Crab\Engine\EventLoop\StreamSelectEventLoop;
 
 /**
- * `biabot`: runs the gateway. `biabot init`: keeps the bot's token in Bia's
+ * `stand`: runs the gateway. `stand init`: keeps the bot's token in Bia's
  * config.
  */
 final class Application
 {
-    public const VERSION = '0.2.1';
+    public const VERSION = '0.3.0';
 
     /**
      * @param list<string> $arguments
@@ -33,10 +33,10 @@ final class Application
                 'mcp' => self::mcp($arguments),
                 '--version', 'version' => self::print(self::VERSION),
                 '--help', '-h', 'help' => self::print(self::help()),
-                default => throw new \InvalidArgumentException("Unknown command {$arguments[0]}; biabot --help lists them."),
+                default => throw new \InvalidArgumentException("Unknown command {$arguments[0]}; stand --help lists them."),
             };
         } catch (\Throwable $error) {
-            fwrite(STDERR, 'biabot: ' . $error->getMessage() . PHP_EOL);
+            fwrite(STDERR, 'stand: ' . $error->getMessage() . PHP_EOL);
             return 1;
         }
     }
@@ -59,7 +59,7 @@ final class Application
     }
 
     /**
-     * `biabot mcp --chat <id>`: the reminders tool for the Bia biabot starts.
+     * `stand mcp --chat <id>`: the reminders tool for the Bia Stand starts.
      *
      * @param list<string> $arguments
      */
@@ -68,7 +68,7 @@ final class Application
         $at = array_search('--chat', $arguments, true);
         $chat = $at === false ? '' : (string) ($arguments[$at + 1] ?? '');
         if (preg_match('/^-?\d+$/', $chat) !== 1) {
-            throw new \InvalidArgumentException('Usage: biabot mcp --chat <chat id>');
+            throw new \InvalidArgumentException('Usage: stand mcp --chat <chat id>');
         }
         (new Mcp(new Reminders(Settings::statePath()), (int) $chat))->serve(STDIN, STDOUT);
         return 0;
@@ -102,19 +102,19 @@ final class Application
         $file = Settings::file();
         Settings::migrate();
         ConfigFile::keepToken($file, $token);
-        fwrite(STDOUT, "Kept the token for @{$name} in {$file}.\nRun biabot, then pair your Telegram account with the code it shows.\n");
+        fwrite(STDOUT, "Kept the token for @{$name} in {$file}.\nRun Stand, then pair your Telegram account with the code it shows.\n");
         return 0;
     }
 
     /**
-     * Keeps biabot running: a systemd user service on Linux, a launchd
+     * Keeps Stand running: a systemd user service on Linux, a launchd
      * agent on macOS, started now and with the machine.
      */
     private static function service(): int
     {
         Settings::load(); // a missing token is told now, not in the log
         $log = Service::install();
-        fwrite(STDOUT, "biabot runs as a service now, and again whenever it stops.\nIts log: {$log}\n");
+        fwrite(STDOUT, "Stand runs as a service now, and again whenever it stops.\nIts log: {$log}\n");
         return 0;
     }
 
@@ -162,17 +162,17 @@ final class Application
     private static function help(): string
     {
         return <<<'TEXT'
-            biabot - Bia on Telegram
+            stand - Bia on Telegram
 
             Usage:
-              biabot setup        Set it all up: the model, the bot, your account, the service
-              biabot              Run the bot: Telegram in, Bia out
-              biabot init [token] Keep a bot token from @BotFather in Bia's config
-              biabot service      Keep it running: systemd on Linux, launchd on macOS
-              biabot --version
+              stand setup        Set it all up: the model, the bot, your account, the service
+              stand              Run the bot: Telegram in, Bia out
+              stand init [token] Keep a bot token from @BotFather in Bia's config
+              stand service      Keep it running: systemd on Linux, launchd on macOS
+              stand --version
 
-            Its settings are the biabot part of ~/.bia/config.php, beside Bia's
-            own (the model and its keys). The bot works in ~/biabot.
+            Its settings are the stand part of ~/.bia/config.php, beside Bia's
+            own (the model and its keys). The bot works in ~/stand.
             TEXT;
     }
 }

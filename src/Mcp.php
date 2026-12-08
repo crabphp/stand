@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
- * `biabot mcp --chat <id>`: an MCP server, over standard input and output,
+ * `stand mcp --chat <id>`: an MCP server, over standard input and output,
  * that gives Bia's model one tool, `reminders`, to manage the chat's
- * reminders and routines. Biabot starts Bia with it (`--mcp-config`); the
+ * reminders and routines. Stand starts Bia with it (`--mcp-config`); the
  * running bot sees what changed and hands each reminder to Bia when due.
  */
 final class Mcp
@@ -54,7 +54,7 @@ final class Mcp
             'initialize' => [
                 'protocolVersion' => is_string($params['protocolVersion'] ?? null) ? $params['protocolVersion'] : self::VERSION,
                 'capabilities' => ['tools' => new \stdClass()],
-                'serverInfo' => ['name' => 'biabot', 'version' => Application::VERSION],
+                'serverInfo' => ['name' => 'stand', 'version' => Application::VERSION],
             ],
             'ping' => new \stdClass(),
             'tools/list' => ['tools' => [self::tool()]],

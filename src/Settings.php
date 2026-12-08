@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
- * What biabot is set up with: the `biabot` part of Bia's config,
+ * What Stand is set up with: the `stand` part of Bia's config,
  * `~/.bia/config.php` (or `$BIA_HOME/config.php`), the Telegram settings
  * under `telegram`. Bia keeps its own beside it, and reads nothing of
- * biabot's. The `telegram` part 0.1 kept at the top is still read, until
+ * Stand's. The `telegram` part 0.1 kept at the top is still read, until
  * setup moves it.
  */
 final readonly class Settings
@@ -46,13 +46,13 @@ final readonly class Settings
         $telegram = $values['telegram'];
         $token = trim((string) ($telegram['token'] ?? ''));
         if ($token === '') {
-            throw new \RuntimeException('No bot token yet: run biabot setup, or set telegram.token in ' . self::file($home) . '.');
+            throw new \RuntimeException('No bot token yet: run stand setup, or set telegram.token in ' . self::file($home) . '.');
         }
         $bia = $values['bia'] ?? 'bia';
         return new self(
             $token,
             $home,
-            self::expand((string) ($values['workspace'] ?? '~/biabot')),
+            self::expand((string) ($values['workspace'] ?? '~/stand')),
             is_array($bia) ? array_values(array_map(strval(...), $bia)) : [self::expand((string) $bia)],
             max(10.0, (float) ($values['idle'] ?? 600)),
             is_numeric($telegram['owner'] ?? null) ? (int) $telegram['owner'] : null,
@@ -63,7 +63,7 @@ final readonly class Settings
     }
 
     /**
-     * The settings as written: the `biabot` part, over the `telegram` part
+     * The settings as written: the `stand` part, over the `telegram` part
      * 0.1 kept at the top of the config, all in it then.
      *
      * @return array{telegram: array<string, mixed>}&array<string, mixed>
@@ -71,7 +71,7 @@ final readonly class Settings
     public static function values(?string $home = null): array
     {
         $config = self::read(self::file($home ?? self::home()));
-        $own = is_array($config['biabot'] ?? null) ? $config['biabot'] : [];
+        $own = is_array($config['stand'] ?? null) ? $config['stand'] : [];
         $legacy = is_array($config['telegram'] ?? null) ? $config['telegram'] : [];
         $telegram = is_array($own['telegram'] ?? null) ? $own['telegram'] : [];
         foreach (['token', 'owner', 'format'] as $key) {
@@ -88,7 +88,7 @@ final readonly class Settings
     }
 
     /**
-     * Writes the `biabot` part when there is none, with what 0.1 kept at the
+     * Writes the `stand` part when there is none, with what 0.1 kept at the
      * top of the config: from then on, that part is the one read.
      */
     public static function migrate(?string $home = null): void
@@ -96,7 +96,7 @@ final readonly class Settings
         $home ??= self::home();
         $file = self::file($home);
         $config = self::read($file);
-        if (is_array($config['biabot'] ?? null)) {
+        if (is_array($config['stand'] ?? null)) {
             return;
         }
         $values = self::values($home);
@@ -123,7 +123,7 @@ final readonly class Settings
         return is_array($values) ? $values : [];
     }
 
-    /** Where biabot keeps its own few rows: the owner, the update offset, each chat's session, the reminders. */
+    /** Where Stand keeps its own few rows: the owner, the update offset, each chat's session, the reminders. */
     public function state(): string
     {
         return self::statePath($this->home);
@@ -135,9 +135,9 @@ final readonly class Settings
     }
 
     /**
-     * The command that runs this biabot, as a service or as Bia starts its
-     * MCP server: the binary, with PHP inside; or PHP and biabot.phar; or
-     * PHP and bin/biabot, from source.
+     * The command that runs this Stand, as a service or as Bia starts its
+     * MCP server: the binary, with PHP inside; or PHP and stand.phar; or
+     * PHP and bin/stand, from source.
      *
      * @return list<string>
      */
@@ -150,12 +150,12 @@ final readonly class Settings
                 $self = (string) readlink('/proc/self/exe');
             }
             if ($self === '') {
-                throw new \RuntimeException('biabot cannot tell where its binary is.');
+                throw new \RuntimeException('Stand cannot tell where its binary is.');
             }
             return [$self];
         }
         $phar = \Phar::running(false);
-        return [PHP_BINARY, $phar !== '' ? $phar : (string) realpath(dirname(__DIR__) . '/bin/biabot')];
+        return [PHP_BINARY, $phar !== '' ? $phar : (string) realpath(dirname(__DIR__) . '/bin/stand')];
     }
 
     private static function expand(string $path): string

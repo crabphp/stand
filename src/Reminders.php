@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Biabot;
+namespace Stand;
 
 /**
  * The owner's reminders and routines, by chat: what to tell Bia to do,
- * when, and how often. Biabot keeps them, in its state database, and hands
- * each to Bia when it is due; Bia's model manages them through `biabot
+ * when, and how often. Stand keeps them, in its state database, and hands
+ * each to Bia when it is due; Bia's model manages them through `stand
  * mcp`, the owner with /reminders. Times are Unix seconds; a repeat keeps
  * the time of day in the machine's zone.
  */

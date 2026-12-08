@@ -1,5 +1,5 @@
 {
-    "name": "crabphp/biabot",
+    "name": "crabphp/stand",
     "description": "Bia on Telegram: a thin gateway from a Telegram bot to bia --stdio",
     "type": "project",
     "license": "MIT",
@@ -12,16 +12,16 @@
         "phpunit/phpunit": "^13.4"
     },
     "bin": [
-        "bin/biabot"
+        "bin/stand"
     ],
     "autoload": {
         "psr-4": {
-            "Biabot\\": "src/"
+            "Stand\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Biabot\\Tests\\": "tests/"
+            "Stand\\Tests\\": "tests/"
         }
     },
     "scripts": {
