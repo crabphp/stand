@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a438d842a56c46ee1340f44de326a5e5",
+    "content-hash": "80cb5f9d4192d181171acd57337d3029",
     "packages": [
         {
             "name": "crabphp/framework",
