@@ -100,7 +100,7 @@ final class Gateway
                         throw new \RuntimeException('Another program reads this bot\'s updates (another Stand, or a webhook): ' . $error->getMessage());
                     }
                     ($this->say)("Telegram: {$error->getMessage()} · trying again");
-                    Async::sleep(EventLoop::current(), 3.0, $cancellation);
+                    Async::sleep(EventLoop::current(), min(30.0, $error->retryAfter > 0 ? $error->retryAfter : 3.0), $cancellation);
                     continue;
                 }
                 if (!is_array($updates) || $updates === []) {
@@ -137,8 +137,13 @@ final class Gateway
                     continue; // after this turn: its end looks again
                 }
                 // Done once Bia did it: a turn that fails tries it again, a minute later.
-                $conversation->say("[Reminder #{$reminder['id']} the user set: " . Reminders::describe($reminder)
-                    . ". They are not writing now: what you reply is sent to them.]\n\n" . $reminder['task'], reminder: $reminder['id']);
+                try {
+                    $conversation->say("[Reminder #{$reminder['id']} the user set: " . Reminders::describe($reminder)
+                        . ". They are not writing now: what you reply is sent to them.]\n\n" . $reminder['task'], reminder: $reminder['id']);
+                } catch (\Throwable $error) {
+                    ($this->say)("Reminder #{$reminder['id']}: could not start Bia: {$error->getMessage()}");
+                    $this->reminded($reminder['id'], false);
+                }
             }
             $next = $this->reminders->next();
             $wait = min(30.0, max(0.2, $next === null ? 30.0 : $next - microtime(true) + 0.05));
@@ -199,7 +204,12 @@ final class Gateway
         $parts = [];
         $flush = function () use (&$parts): void {
             foreach ($parts as $chat => $part) {
-                $this->conversation($chat)->say(implode("\n\n", array_filter($part['texts'], static fn (string $text): bool => $text !== '')), $part['images']);
+                try {
+                    $this->conversation($chat)->say(implode("\n\n", array_filter($part['texts'], static fn (string $text): bool => $text !== '')), $part['images']);
+                } catch (\Throwable $error) {
+                    ($this->say)("Could not start Bia: {$error->getMessage()}");
+                    $this->notify($chat, "Could not start Bia: {$error->getMessage()}");
+                }
             }
             $parts = [];
         };
@@ -238,8 +248,13 @@ final class Gateway
                 $flush();
                 $this->pressed($update['callback_query']);
             } elseif (is_array($update['stopped_message_generation'] ?? null)) {
-                $chat = (int) ($update['stopped_message_generation']['chat']['id'] ?? 0);
-                ($this->conversations[$chat] ?? null)?->stop();
+                $flush();
+                $stopped = $update['stopped_message_generation'];
+                $chat = (int) ($stopped['chat']['id'] ?? 0);
+                $owner = $this->owner();
+                if ($owner !== null && $chat === $owner && (($stopped['chat']['type'] ?? 'private') === 'private')) {
+                    ($this->conversations[$chat] ?? null)?->stop();
+                }
             }
         }
         $flush();
@@ -310,9 +325,11 @@ final class Gateway
     {
         $name = trim((string) preg_replace('/[^\w.\- ]+/u', '_', basename($name)), ' .') ?: 'file';
         $directory = $this->settings->workspace . '/inbox/' . date('Y-m-d');
-        $path = $directory . '/' . $name;
         $dot = strrpos($name, '.');
         [$stem, $extension] = $dot === false || $dot === 0 ? [$name, ''] : [substr($name, 0, $dot), substr($name, $dot)];
+        $extension = mb_strcut($extension, 0, 32, 'UTF-8');
+        $stem = mb_strcut($stem, 0, 180, 'UTF-8') ?: 'file';
+        $path = "{$directory}/{$stem}{$extension}";
         for ($n = 2; file_exists($path); $n++) {
             $path = "{$directory}/{$stem}-{$n}{$extension}";
         }
@@ -570,6 +587,9 @@ final class Gateway
         }
         if ($message !== 0) {
             $this->pickers[$chat][$message] = $picker;
+            if (count($this->pickers[$chat]) > 10) {
+                $this->pickers[$chat] = array_slice($this->pickers[$chat], -10, null, true);
+            }
         }
     }
 
@@ -629,7 +649,7 @@ final class Gateway
             $this->state->set("model:{$chat}", $model);
             $this->conversation($chat)->reconfigure();
             $done = "Model: {$model}";
-        } elseif (in_array($value, $catalog['efforts'], true)) {
+        } elseif ($kind === 'e' && ($value === 'default' || in_array($value, $catalog['efforts'], true))) {
             $this->state->set("effort:{$chat}", $value === 'default' ? null : $value);
             $this->conversation($chat)->reconfigure();
             $done = 'Thinking: ' . $value;
@@ -752,7 +772,7 @@ final class Gateway
     private function close(): void
     {
         $ending = array_filter(array_map(static fn (Conversation $conversation) => $conversation->close(), $this->conversations));
-        for ($waited = 0.0; $waited < 3.0 && array_filter($ending, static fn ($process): bool => $process->running()) !== []; $waited += 0.1) {
+        for ($waited = 0.0; $waited < 5.5 && array_filter($ending, static fn ($process): bool => $process->running()) !== []; $waited += 0.1) {
             try {
                 Async::sleep(EventLoop::current(), 0.1);
             } catch (CancelledException) {

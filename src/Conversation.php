@@ -26,6 +26,7 @@ final class Conversation
     private ?\Closure $wake = null;
     private ?Task $task = null;
     private bool $working = false;
+    private int $generation = 0;
     private ?string $quiet = null;
     /** The model or effort changed while Bia worked: it is let go once done, to start again with them. */
     private bool $restart = false;
@@ -71,8 +72,8 @@ final class Conversation
             'working' => $this->working,
             'pid' => $this->process?->pid(),
             'session' => $this->state->session($this->chat),
-            'model' => $this->model,
-            'effort' => $this->effort,
+            'model' => $this->model ?? $this->state->get("model:{$this->chat}"),
+            'effort' => $this->effort ?? $this->state->get("effort:{$this->chat}"),
             'version' => $this->version,
             'tokens' => $this->tokens,
             'rich' => $format === null ? $this->settings->rich : $format === 'rich',
@@ -116,6 +117,7 @@ final class Conversation
         $this->stayAwake();
         $this->start();
         if (!$this->working) {
+            $this->generation++;
             $this->working = true;
             $this->state->working($this->chat, true);
             $this->push(['type' => '.begin']);
@@ -164,8 +166,13 @@ final class Conversation
         $this->stop();
         // What it says from here on is no longer this chat's.
         $this->process = null;
+        $this->model = null;
+        $this->effort = null;
+        $closedGeneration = ++$this->generation;
         if ($this->working) {
-            $this->push(['type' => '.closed']);
+            $this->working = false;
+            $this->state->working($this->chat, false);
+            $this->push(['type' => '.closed', 'generation' => $closedGeneration]);
         }
         $process->stop(5.0);
         return $process;
@@ -205,6 +212,9 @@ final class Conversation
                 if (is_array($event) && is_string($event['type'] ?? null)) {
                     $this->push($event);
                 }
+            }
+            if (strlen($this->output) > 4_194_304) {
+                $this->output = '';
             }
         });
         $process->onError(function (string $chunk) use (&$process): void {
@@ -300,6 +310,7 @@ final class Conversation
                     $timer = $loop->delay(max(0.01, $due), static fn () => $resume());
                     return static fn () => $loop->cancel($timer);
                 });
+                $this->wake = null;
             }
             $events = $this->queue;
             $this->queue = [];
@@ -388,7 +399,11 @@ final class Conversation
                 $this->idle();
                 break;
             case '.closed':
-                $this->idle();
+                if (($event['generation'] ?? null) === $this->generation) {
+                    $this->idle();
+                } else {
+                    $this->reply->end();
+                }
                 break;
             case '.exit':
                 if ($event['code'] !== 0) {

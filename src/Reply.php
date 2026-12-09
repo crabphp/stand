@@ -114,7 +114,9 @@ final class Reply
     public function fail(string $message): void
     {
         $this->step();
-        $this->plain($message);
+        foreach (Markdown::split($message, self::PLAIN) as $piece) {
+            $this->plain($piece);
+        }
     }
 
     /** A note for the owner, as a plugin's: after what Bia wrote, as it is. */
@@ -124,7 +126,9 @@ final class Reply
             return;
         }
         $this->step();
-        $this->plain($text);
+        foreach (Markdown::split($text, self::PLAIN) as $piece) {
+            $this->plain($piece);
+        }
     }
 
     /** The turn is over. */
@@ -273,7 +277,8 @@ final class Reply
                 throw $error;
             }
             // Markup Telegram would not take: the words matter more.
-            $this->telegram->call('editMessageText', ['chat_id' => $this->chat, 'message_id' => $message, 'text' => $markdown]);
+            $plain = ['chat_id' => $this->chat, 'message_id' => $message, 'text' => $markdown];
+            $final ? $this->telegram->deliver('editMessageText', $plain) : $this->telegram->call('editMessageText', $plain);
         }
     }
 

@@ -40,12 +40,12 @@ final class Service
                 '[Service]',
                 'Type=simple',
                 'ExecStart=' . implode(' ', array_map(self::quote(...), $command)),
-                "WorkingDirectory={$home}",
-                "Environment=PATH={$path}",
-                ...(($bia = getenv('BIA_HOME')) !== false && $bia !== '' ? ["Environment=BIA_HOME={$bia}"] : []),
+                'WorkingDirectory=' . self::escape($home),
+                'Environment=' . self::quote("PATH={$path}"),
+                ...(($bia = getenv('BIA_HOME')) !== false && $bia !== '' ? ['Environment=' . self::quote("BIA_HOME={$bia}")] : []),
                 // A file, as on macOS: a user's own journal is not kept everywhere (Ubuntu keeps none).
-                'StandardOutput=append:' . self::log(),
-                'StandardError=append:' . self::log(),
+                'StandardOutput=append:' . self::escape(self::log()),
+                'StandardError=append:' . self::escape(self::log()),
                 'Restart=always',
                 'RestartSec=5',
                 // Each Bia is told to stop, and given a moment.
@@ -171,7 +171,13 @@ final class Service
 
     private static function quote(string $argument): string
     {
-        return preg_match('/^[\w\/.:@+-]+$/', $argument) === 1 ? $argument : '"' . addcslashes($argument, '"\\') . '"';
+        $escaped = str_replace('%', '%%', $argument);
+        return preg_match('/^[\w\/.:@+-]+$/', $escaped) === 1 ? $escaped : '"' . addcslashes($escaped, '"\\') . '"';
+    }
+
+    private static function escape(string $value): string
+    {
+        return str_replace('%', '%%', $value);
     }
 
     /**

@@ -195,9 +195,9 @@ final class ConfigFile
         for ($index = $open + 1; $index < $count; $index++) {
             $token = $tokens[$index];
             if (is_string($token)) {
-                if ($token === '[' || $token === '(') {
+                if ($token === '[' || $token === '(' || $token === '{') {
                     $depth++;
-                } elseif ($token === ']' || $token === ')') {
+                } elseif ($token === ']' || $token === ')' || $token === '}') {
                     if ($depth === 0) {
                         return null; // the array ended
                     }
@@ -218,9 +218,9 @@ final class ConfigFile
             for ($end = $start; $end < $count; $end++) {
                 $part = $tokens[$end];
                 if (is_string($part)) {
-                    if ($part === '[' || $part === '(') {
+                    if ($part === '[' || $part === '(' || $part === '{') {
                         $inner++;
-                    } elseif ($part === ']' || $part === ')') {
+                    } elseif ($part === ']' || $part === ')' || $part === '}') {
                         if ($inner === 0) {
                             break;
                         }

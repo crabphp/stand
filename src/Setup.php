@@ -145,6 +145,7 @@ final class Setup
                     $this->fail('Another program reads this bot\'s messages: stop it (another Stand?), then run setup again.');
                     return false;
                 }
+                \Crab\Engine\Async\Async::sleep(\Crab\Engine\EventLoop::current(), min(30.0, $error->retryAfter > 0 ? $error->retryAfter : 2.0), $cancellation);
                 continue;
             }
             foreach (is_array($updates) ? $updates : [] as $update) {
@@ -191,6 +192,10 @@ final class Setup
         $bia = Settings::values()['bia'] ?? 'bia';
         $command = is_array($bia) ? array_values(array_map(strval(...), $bia)) : [(string) $bia];
         $program = $command[0] ?? '';
+        if (str_starts_with($program, '~/')) {
+            $program = (string) getenv('HOME') . substr($program, 1);
+            $command[0] = $program;
+        }
         if (str_contains($program, '/')) {
             return is_executable($program) ? $command : null;
         }

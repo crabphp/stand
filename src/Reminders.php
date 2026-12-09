@@ -45,6 +45,10 @@ final class Reminders
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ]);
+        if ($path !== ':memory:') {
+            @chmod($path, 0600);
+        }
+        $this->pdo->exec('PRAGMA journal_mode = WAL');
         $this->pdo->exec('PRAGMA busy_timeout = 2500');
         $this->pdo->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS reminders (
@@ -135,7 +139,8 @@ final class Reminders
             return false;
         }
         $reminder = self::row($row);
-        $at = $reminder['at'] < time() ? (self::after($reminder['at'], $reminder['repeat'], time()) ?? $reminder['at']) : $reminder['at'];
+        $day = $row['day'] === null ? null : (int) $row['day'];
+        $at = $reminder['at'] < time() ? (self::after($reminder['at'], $reminder['repeat'], time(), $day) ?? $reminder['at']) : $reminder['at'];
         $this->pdo->prepare('UPDATE reminders SET paused = 0, at = ?, retry_at = NULL, failures = 0 WHERE id = ?')->execute([$at, $id]);
         return true;
     }

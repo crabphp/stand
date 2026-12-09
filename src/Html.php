@@ -22,7 +22,8 @@ final class Html
             // A code block, to its fence or the end.
             if (preg_match('/^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/', $line, $fence) === 1) {
                 $code = [];
-                for ($i++; $i < $count && preg_match('/^\s*' . preg_quote($fence[1][0], '/') . '{3,}\s*$/', $lines[$i]) !== 1; $i++) {
+                $close = '/^\s*' . preg_quote($fence[1][0], '/') . '{' . strlen($fence[1]) . ',}\s*$/';
+                for ($i++; $i < $count && preg_match($close, $lines[$i]) !== 1; $i++) {
                     $code[] = $lines[$i];
                 }
                 $class = $fence[2] !== '' ? ' class="language-' . self::escape($fence[2]) . '"' : '';
@@ -87,7 +88,18 @@ final class Html
 
     private static function format(string $text): string
     {
-        $text = (string) preg_replace_callback('/\[([^\]]+)\]\((https?:\/\/[^\s)"]+)\)/', static fn (array $m): string => '<a href="' . $m[2] . '">' . $m[1] . '</a>', $text);
+        $links = [];
+        $text = (string) preg_replace_callback('/\[([^\]]+)\]\((https?:\/\/[^\s)"]+)\)/', static function (array $m) use (&$links): string {
+            $token = "\x00LINK" . count($links) . "\x00";
+            $links[$token] = '<a href="' . $m[2] . '">' . self::style($m[1]) . '</a>';
+            return $token;
+        }, $text);
+        $text = self::style($text);
+        return $links === [] ? $text : strtr($text, $links);
+    }
+
+    private static function style(string $text): string
+    {
         $text = (string) preg_replace('/\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__/', '<b>$1$2</b>', $text);
         $text = (string) preg_replace('/(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])|(?<![\w_])_(?=\S)([^_]+?)(?<=\S)_(?![\w_])/', '<i>$1$2</i>', $text);
         $text = (string) preg_replace('/~~(?=\S)(.+?)(?<=\S)~~/', '<s>$1</s>', $text);

@@ -62,17 +62,17 @@ final class Telegram
      *
      * @param array<string, mixed> $parameters
      */
-    public function deliver(string $method, array $parameters): mixed
+    public function deliver(string $method, array $parameters, ?Cancellation $cancellation = null): mixed
     {
         for ($try = 1; ; $try++) {
             try {
-                return $this->call($method, $parameters);
+                return $this->call($method, $parameters, $cancellation);
             } catch (TelegramError $error) {
                 $passing = $error->getCode() === 429 || $error->getCode() === 0 || $error->getCode() >= 500;
                 if (!$passing || $try === 4) {
                     throw $error;
                 }
-                Async::sleep(EventLoop::current(), min(30.0, $error->retryAfter > 0 ? $error->retryAfter : $try * 1.5));
+                Async::sleep(EventLoop::current(), min(30.0, $error->retryAfter > 0 ? $error->retryAfter : $try * 1.5), $cancellation);
             }
         }
     }

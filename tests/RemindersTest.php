@@ -30,6 +30,24 @@ final class RemindersTest extends TestCase
         self::assertSame('2027-03-31 09:00', date('Y-m-d H:i', $reminders->list(5)[0]['at']), 'Back to the 31st, not the 28th again.');
     }
 
+    public function testResumingAMonthlyReminderKeepsItsOriginalDay(): void
+    {
+        $path = sys_get_temp_dir() . '/stand-reminders-' . bin2hex(random_bytes(4)) . '.sqlite';
+        $reminders = new Reminders($path);
+        $january = (new \DateTimeImmutable('2020-01-31 09:00'))->getTimestamp();
+        $id = $reminders->add(5, 'Pay rent.', $january, 'monthly');
+        $reminders->ran($id, $january);
+        self::assertSame('2020-02-29 09:00', date('Y-m-d H:i', $reminders->list(5)[0]['at']));
+        self::assertTrue($reminders->pause(5, $id));
+        self::assertTrue($reminders->resume(5, $id));
+        $resumed = $reminders->list(5)[0]['at'];
+        self::assertSame(
+            min(31, (int) date('t', $resumed)),
+            (int) date('j', $resumed),
+            'Resuming preserves the 31st day-of-month rather than locking onto Feb 29.',
+        );
+    }
+
     public function testOneBiaFailedIsTriedAgainWithoutMovingItsTime(): void
     {
         $reminders = new Reminders(sys_get_temp_dir() . '/stand-reminders-' . bin2hex(random_bytes(4)) . '.sqlite');

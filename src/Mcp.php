@@ -32,7 +32,11 @@ final class Mcp
             if (!is_array($request) || !isset($request['method'])) {
                 continue;
             }
-            $answer = $this->answer((string) $request['method'], is_array($request['params'] ?? null) ? $request['params'] : []);
+            try {
+                $answer = $this->answer((string) $request['method'], is_array($request['params'] ?? null) ? $request['params'] : []);
+            } catch (\Throwable $error) {
+                $answer = $error;
+            }
             if (!array_key_exists('id', $request)) {
                 continue; // a notification: nothing to answer
             }

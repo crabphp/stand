@@ -33,6 +33,26 @@ final class MarkdownTest extends TestCase
         self::assertCount(3, Markdown::split(str_repeat('c', 250), 100));
     }
 
+    public function testHtmlLinksWithUnderscoresAndNestedCodeFences(): void
+    {
+        $html = \Stand\Html::from("See [docs](https://example.com/__init__/_a_) and [bold **link**](https://example.com/a*b*c)\n````markdown\n```php\necho 1;\n```\n````");
+        self::assertSame(
+            "See <a href=\"https://example.com/__init__/_a_\">docs</a> and <a href=\"https://example.com/a*b*c\">bold <b>link</b></a>\n<pre><code class=\"language-markdown\">```php\necho 1;\n```</code></pre>",
+            $html,
+        );
+    }
+
+    public function testMarkdownSplitReopensFencedCodeBlocks(): void
+    {
+        $code = "```php\n" . str_repeat("echo 1;\n", 12) . "```";
+        $parts = Markdown::split($code, 60);
+        self::assertGreaterThan(1, count($parts));
+        foreach ($parts as $part) {
+            self::assertStringStartsWith("```php\n", $part);
+            self::assertStringEndsWith("\n```", $part);
+        }
+    }
+
     public function testStandsSettingsAreItsPartOfBiasConfig(): void
     {
         $home = sys_get_temp_dir() . '/stand-config-' . bin2hex(random_bytes(4));

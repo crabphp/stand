@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.1 (2026-12-09)
+
+Fixes from a code review:
+
+- Fixed a `Conversation::close()` / `say()` race where a queued close
+  event could reset a newly started turn, cleared stale `$wake`
+  closures after timer wakeups, capped the stdout line buffer, and
+  aligned `Gateway::close()`'s shutdown wait with `bia`'s 5s stop
+  timeout.
+- `Html::format()` protects link URLs from inline formatting regexes
+  (fixing URLs containing `_` or `*`), `Html` and `Markdown` match
+  exact opening code-fence lengths, `Markdown::split()` closes and
+  reopens fenced code blocks across chunks, and `Reply::fail()` /
+  `note()` split messages over 4,096 characters.
+- Authenticated `stopped_message_generation` updates against the owner,
+  allowed clicking `Default` effort in `/model`, capped stored picker
+  state and inbox filenames, respected `retry_after` on `getUpdates`
+  429s, and caught `bia` spawn failures so they cannot kill the
+  reminder scheduler.
+- `Reminders::resume()` preserves monthly day-of-month across short
+  months and enables SQLite WAL + `0600` permissions; `Mcp::serve()`
+  catches exceptions as JSON-RPC `-32603`; `Setup` backs off on
+  Telegram errors and expands `~` in `bia` paths; `Service` quotes and
+  `%`-escapes systemd unit values; `ConfigFile` tracks `{}` brace
+  depth.
+
 ## 0.3.0 (2026-12-08)
 
 biabot is now Stand: the repo is crabphp/stand, the command `stand`, its
