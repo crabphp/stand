@@ -30,7 +30,7 @@ final class Gateway
         - This folder is yours for this chat: keep notes and files here unless the user names another place.
         MD;
 
-    /** @var array<int, Conversation> By chat. */
+    /** @var array<string, Conversation> By chat (or chat:thread for forum topics). */
     private array $conversations = [];
     private float $started;
     private readonly Reminders $reminders;
@@ -38,7 +38,7 @@ final class Gateway
     private ?\Closure $nudge = null;
     /** @var array{at: float, current: string, effort: string, models: list<string>, efforts: list<string>}|null Bia's models, as `bia models` listed them. */
     private ?array $catalog = null;
-    /** @var array<int, array<int, array{provider: ?string, models: list<string>, page: int}>> Each model picker shown, by chat and its message: its providers when models is empty. */
+    /** @var array<string, array<int, array{provider: ?string, models: list<string>, page: int}>> Each model picker shown, by chat[:thread] and its message: its providers when models is empty. */
     private array $pickers = [];
     private const PAGE = 8;
     private string $username = '';
@@ -81,6 +81,9 @@ final class Gateway
         }
         foreach ($this->state->interrupted() as $chat) {
             $this->notify($chat, 'I was restarted in the middle of a reply. Send your message again if you still need it.');
+        }
+        foreach ($this->state->interruptedTopics() as $topic) {
+            $this->notify($topic['chat'], 'I was restarted in the middle of a reply. Send your message again if you still need it.', $topic['thread']);
         }
         $scheduler = Task::spawn(EventLoop::current(), fn () => $this->schedule($cancellation));
         $offset = (int) ($this->state->get('offset') ?? 0);
@@ -129,10 +132,10 @@ final class Gateway
         while (true) {
             $owner = $this->owner();
             foreach ($this->reminders->due() as $reminder) {
-                if ($owner === null || $reminder['chat'] !== $owner) {
+                if ($owner === null || ($reminder['chat'] !== $owner && $this->groupAccess($reminder['chat']) === null)) {
                     continue;
                 }
-                $conversation = $this->conversation($reminder['chat']);
+                $conversation = $this->conversation($reminder['chat'], $reminder['thread']);
                 if ($conversation->busy()) {
                     continue; // after this turn: its end looks again
                 }
@@ -203,12 +206,12 @@ final class Gateway
         // text Telegram cut in parts, or an album of photos.
         $parts = [];
         $flush = function () use (&$parts): void {
-            foreach ($parts as $chat => $part) {
+            foreach ($parts as $part) {
                 try {
-                    $this->conversation($chat)->say(implode("\n\n", array_filter($part['texts'], static fn (string $text): bool => $text !== '')), $part['images']);
+                    $this->conversation($part['chat'], $part['thread'])->say(implode("\n\n", array_filter($part['texts'], static fn (string $text): bool => $text !== '')), $part['images']);
                 } catch (\Throwable $error) {
                     ($this->say)("Could not start Bia: {$error->getMessage()}");
-                    $this->notify($chat, "Could not start Bia: {$error->getMessage()}");
+                    $this->notify($part['chat'], "Could not start Bia: {$error->getMessage()}", $part['thread']);
                 }
             }
             $parts = [];
@@ -218,32 +221,81 @@ final class Gateway
                 $message = $update['message'];
                 $chat = (int) ($message['chat']['id'] ?? 0);
                 $from = (int) ($message['from']['id'] ?? 0);
-                if (($message['chat']['type'] ?? '') !== 'private' || $chat === 0) {
-                    ($this->say)('Ignored a message from a ' . ($message['chat']['type'] ?? 'unknown') . ' chat: only private chats are served.');
+                $chatType = (string) ($message['chat']['type'] ?? '');
+                $thread = self::thread($message);
+                if (isset($message['migrate_to_chat_id']) && $chat !== 0) {
+                    $to = (int) $message['migrate_to_chat_id'];
+                    if ($to !== 0 && $this->state->group($chat) !== null) {
+                        $this->closeChat($chat);
+                        $this->state->migrateChat($chat, $to);
+                        $this->reminders->migrateChat($chat, $to);
+                        ($this->say)("Migrated group {$chat} to supergroup {$to}.");
+                    }
+                    continue;
+                }
+                $isGroup = in_array($chatType, ['group', 'supergroup'], true);
+                if ($chat === 0 || ($chatType !== 'private' && !$isGroup)) {
+                    ($this->say)('Ignored a message from a ' . ($chatType !== '' ? $chatType : 'unknown') . ' chat.');
                     continue;
                 }
                 $owner = $this->owner();
-                if ($owner === null) {
-                    $this->pair($chat, $from, (string) ($message['text'] ?? ''), (string) ($message['from']['first_name'] ?? ''));
-                    continue;
-                }
-                if ($from !== $owner) {
-                    ($this->say)("Ignored a message from {$from}: not the owner.");
-                    continue;
+                $group = null;
+                if ($isGroup) {
+                    if ($owner === null) {
+                        continue;
+                    }
+                    $text = (string) ($message['text'] ?? $message['caption'] ?? '');
+                    if (preg_match('/^\/(approve|unapprove)(?:@(\w+))?(?:\s+(.*))?$/is', trim($text), $approval) === 1) {
+                        $target = $approval[2] ?? '';
+                        if ($target !== '' && $this->username !== '' && strcasecmp($target, $this->username) !== 0) {
+                            continue;
+                        }
+                        if ($from !== $owner) {
+                            ($this->say)("Ignored /{$approval[1]} in group {$chat} from {$from}: not the owner.");
+                            continue;
+                        }
+                        $flush();
+                        $this->approval($chat, strtolower($approval[1]), trim($approval[3] ?? ''), $thread);
+                        continue;
+                    }
+                    $group = $this->groupAccess($chat);
+                    if ($group === null) {
+                        continue;
+                    }
+                    if ($from !== $owner && $group['who'] !== 'everyone') {
+                        continue;
+                    }
+                } else {
+                    if ($owner === null) {
+                        $this->pair($chat, $from, (string) ($message['text'] ?? ''), (string) ($message['from']['first_name'] ?? ''));
+                        continue;
+                    }
+                    if ($from !== $owner) {
+                        ($this->say)("Ignored a message from {$from}: not the owner.");
+                        continue;
+                    }
                 }
                 $text = (string) ($message['text'] ?? $message['caption'] ?? '');
-                if (preg_match('/^\/(start|new|stop|format|status|reminders|model)(?:@\w+)?(?:\s+(.*))?$/is', trim($text), $command) === 1) {
+                if (preg_match('/^\/(start|new|stop|format|status|reminders|model)(?:@(\w+))?(?:\s+(.*))?$/is', trim($text), $command) === 1) {
+                    $target = $command[2] ?? '';
+                    if ($target !== '' && $this->username !== '' && strcasecmp($target, $this->username) !== 0) {
+                        continue;
+                    }
                     $flush();
-                    $this->command($chat, strtolower($command[1]), trim($command[2] ?? ''));
+                    $this->command($chat, strtolower($command[1]), trim($command[3] ?? ''), $thread);
                     continue;
                 }
-                $read = $this->read($chat, $message);
+                if ($isGroup && $group['trigger'] === 'mention' && !$this->addressed($message)) {
+                    continue;
+                }
+                $read = $this->read($chat, $message, $isGroup, $thread);
                 if ($read === null) {
                     continue;
                 }
-                $parts[$chat] ??= ['texts' => [], 'images' => []];
-                $parts[$chat]['texts'][] = $read['text'];
-                array_push($parts[$chat]['images'], ...$read['images']);
+                $key = State::key($chat, $thread);
+                $parts[$key] ??= ['chat' => $chat, 'thread' => $thread, 'texts' => [], 'images' => []];
+                $parts[$key]['texts'][] = $read['text'];
+                array_push($parts[$key]['images'], ...$read['images']);
             } elseif (is_array($update['callback_query'] ?? null)) {
                 $flush();
                 $this->pressed($update['callback_query']);
@@ -251,9 +303,15 @@ final class Gateway
                 $flush();
                 $stopped = $update['stopped_message_generation'];
                 $chat = (int) ($stopped['chat']['id'] ?? 0);
+                $stoppedType = (string) ($stopped['chat']['type'] ?? 'private');
+                $stoppedThread = self::thread($stopped);
                 $owner = $this->owner();
-                if ($owner !== null && $chat === $owner && (($stopped['chat']['type'] ?? 'private') === 'private')) {
-                    ($this->conversations[$chat] ?? null)?->stop();
+                $allowed = $owner !== null && (
+                    ($stoppedType === 'private' && $chat === $owner)
+                    || (in_array($stoppedType, ['group', 'supergroup'], true) && $this->groupAccess($chat) !== null)
+                );
+                if ($allowed) {
+                    ($this->conversations[State::key($chat, $stoppedThread)] ?? null)?->stop();
                 }
             }
         }
@@ -268,9 +326,12 @@ final class Gateway
      * @param array<string, mixed> $message
      * @return array{text: string, images: list<string>}|null
      */
-    private function read(int $chat, array $message): ?array
+    private function read(int $chat, array $message, bool $group = false, ?int $thread = null): ?array
     {
         $text = trim((string) ($message['text'] ?? $message['caption'] ?? ''));
+        if ($group && $this->username !== '' && $text !== '') {
+            $text = trim((string) preg_replace('/@' . preg_quote($this->username, '/') . '\b/i', '', $text));
+        }
         $images = [];
         $file = null;
         if (is_array($message['photo'] ?? null) && $message['photo'] !== []) {
@@ -286,19 +347,21 @@ final class Gateway
                 'image' => in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true),
             ];
         } elseif ($text === '') {
-            $this->notify($chat, 'I can read text, photos and files for now.');
+            if (!$group) {
+                $this->notify($chat, 'I can read text, photos and files for now.', $thread);
+            }
             return null;
         }
         if ($file !== null) {
             if ($file['size'] > 20 << 20) {
-                $this->notify($chat, 'That file is over 20 MB: Telegram does not let a bot download it.');
+                $this->notify($chat, 'That file is over 20 MB: Telegram does not let a bot download it.', $thread);
                 return null;
             }
             $path = $this->inbox($file['name']);
             try {
                 $this->telegram->download($file['id'], $path);
             } catch (TelegramError $error) {
-                $this->notify($chat, "I could not download that: {$error->getMessage()}");
+                $this->notify($chat, "I could not download that: {$error->getMessage()}", $thread);
                 return null;
             }
             $relative = substr($path, strlen($this->settings->workspace) + 1);
@@ -316,6 +379,10 @@ final class Gateway
                 $whose = ($reply['from']['is_bot'] ?? false) === true ? 'your' : 'my';
                 $text = "Replying to {$whose} message:\n> " . str_replace("\n", "\n> ", mb_strimwidth($quoted, 0, 1500, '…')) . "\n\n" . $text;
             }
+        }
+        if ($group && $text !== '') {
+            $sender = trim((string) ($message['from']['first_name'] ?? $message['from']['username'] ?? 'User'));
+            $text = "[{$sender}]: {$text}";
         }
         return ['text' => $text, 'images' => $images];
     }
@@ -336,38 +403,39 @@ final class Gateway
         return $path;
     }
 
-    private function command(int $chat, string $command, string $argument = ''): void
+    private function command(int $chat, string $command, string $argument = '', ?int $thread = null): void
     {
+        $key = State::key($chat, $thread);
         if ($command === 'model') {
-            $this->model($chat, $argument);
+            $this->model($chat, $argument, $thread);
             return;
         }
         if ($command === 'reminders') {
-            $this->showReminders($chat);
+            $this->showReminders($chat, thread: $thread);
             return;
         }
         if ($command === 'status') {
-            $this->notify($chat, $this->status($this->conversation($chat)->status(), $this->reminders->list($chat)));
+            $this->notify($chat, $this->status($this->conversation($chat, $thread)->status(), $this->reminders->list($chat, $thread), $this->groupAccess($chat)), $thread);
             return;
         }
         if ($command === 'format') {
-            $rich = $this->conversation($chat)->toggleFormat();
+            $rich = $this->conversation($chat, $thread)->toggleFormat();
             $this->notify($chat, $rich
                 ? 'Replies are rich messages now: real headings, tables and lists. /format switches back.'
-                : 'Replies are classic messages now. /format switches back.');
+                : 'Replies are classic messages now. /format switches back.', $thread);
             return;
         }
         if ($command === 'stop') {
-            ($this->conversations[$chat] ?? null)?->stop();
+            ($this->conversations[$key] ?? null)?->stop();
             return;
         }
         if ($command === 'new') {
-            ($this->conversations[$chat] ?? null)?->close(forget: true);
-            $this->state->keepSession($chat, null);
-            $this->notify($chat, 'Started a new conversation.');
+            ($this->conversations[$key] ?? null)?->close(forget: true);
+            $this->state->keepSession($chat, null, $thread);
+            $this->notify($chat, 'Started a new conversation.', $thread);
             return;
         }
-        $this->notify($chat, "Hi, I'm Bia. Just write to me.");
+        $this->notify($chat, "Hi, I'm Bia. Just write to me.", $thread);
     }
 
     /**
@@ -376,17 +444,27 @@ final class Gateway
     private function pressed(array $query): void
     {
         $owner = $this->owner();
-        $chat = (int) ($query['message']['chat']['id'] ?? 0);
+        $message = is_array($query['message'] ?? null) ? $query['message'] : [];
+        $chat = (int) ($message['chat']['id'] ?? 0);
+        $chatType = (string) ($message['chat']['type'] ?? '');
+        $thread = self::thread($message);
+        $from = (int) ($query['from']['id'] ?? 0);
         $data = (string) ($query['data'] ?? '');
+        $allowed = $owner !== null && (
+            ($chatType === 'private' && $from === $owner && $chat === $owner)
+            || (in_array($chatType, ['group', 'supergroup'], true)
+                && ($group = $this->groupAccess($chat)) !== null
+                && ($from === $owner || $group['who'] === 'everyone'))
+        );
         $answer = null;
-        if ($owner === null || (int) ($query['from']['id'] ?? 0) !== $owner || $chat !== $owner || ($query['message']['chat']['type'] ?? '') !== 'private') {
-            $answer = null; // the owner's buttons, in the owner's own chat, alone
+        if (!$allowed) {
+            $answer = null; // only the owner, or allowed members in an approved group
         } elseif (preg_match('/^m([vbpse]):(.+)$/', $data, $match) === 1) {
-            $answer = $this->picked($chat, $match[1], $match[2], (int) ($query['message']['message_id'] ?? 0));
+            $answer = $this->picked($chat, $match[1], $match[2], (int) ($message['message_id'] ?? 0), $thread);
         } elseif (preg_match('/^r:([prc]):(\d+)$/', $data, $match) === 1) {
-            $answer = $this->changeReminder($chat, $match[1], (int) $match[2], (int) ($query['message']['message_id'] ?? 0));
+            $answer = $this->changeReminder($chat, $match[1], (int) $match[2], (int) ($message['message_id'] ?? 0), $thread);
         } elseif (preg_match('/^q:(\d+):(\d+)$/', $data, $match) === 1) {
-            $answer = ($this->conversations[$chat] ?? null)?->choose((int) $match[1], (int) $match[2]);
+            $answer = ($this->conversations[State::key($chat, $thread)] ?? null)?->choose((int) $match[1], (int) $match[2]);
         }
         try {
             $this->telegram->call('answerCallbackQuery', array_filter([
@@ -424,8 +502,9 @@ final class Gateway
      *
      * @param array{working: bool, pid: ?int, session: ?string, model: ?string, effort: ?string, version: ?string, tokens: ?int, rich: bool, failure: ?string, failedAt: ?float} $status
      * @param list<array{id: int, chat: int, task: string, at: int, repeat: string, paused: bool}> $reminders
+     * @param array{who: 'owner'|'everyone', trigger: 'mention'|'all'}|null $group
      */
-    private function status(array $status, array $reminders = []): string
+    private function status(array $status, array $reminders = [], ?array $group = null): string
     {
         $model = $status['model'] ?? $this->settings->model ?? "Bia's own (not started yet)";
         $effort = $status['effort'] ?? $this->settings->effort;
@@ -442,6 +521,7 @@ final class Gateway
                 : "Session: {$status['session']}" . ($status['tokens'] !== null ? ' · ' . self::thousands($status['tokens']) . ' tokens' : ''),
             'Workspace: ' . self::home($this->settings->workspace),
             'Replies: ' . ($status['rich'] ? 'rich' : 'classic') . ' (/format)',
+            ...($group !== null ? ['Group: ' . ($group['who'] === 'everyone' ? 'everyone' : 'owner only') . ' · ' . ($group['trigger'] === 'all' ? 'all messages' : '@mention or reply') . ' (/approve)'] : []),
             'Reminders: ' . (($running = array_values(array_filter($reminders, static fn (array $reminder): bool => !$reminder['paused']))) === []
                 ? count($reminders) . (count($reminders) > 0 ? ' paused' : '')
                 : count($reminders) . ' · next ' . date('D j M H:i', $running[0]['at'])) . ' (/reminders)',
@@ -485,9 +565,113 @@ final class Gateway
         return $this->settings->owner ?? $this->state->owner();
     }
 
-    private function conversation(int $chat): Conversation
+    /**
+     * Settings for an approved group/supergroup, or null if the group is not allowed.
+     *
+     * @return array{who: 'owner'|'everyone', trigger: 'mention'|'all'}|null
+     */
+    private function groupAccess(int $chat): ?array
     {
-        return $this->conversations[$chat] ??= new Conversation($chat, $this->telegram, $this->state, $this->settings, $this->remindersChanged(...), $this->reminded(...));
+        $stored = $this->state->group($chat);
+        if ($stored !== null) {
+            return $stored;
+        }
+        if (in_array($chat, $this->settings->groups, true)) {
+            return ['who' => 'owner', 'trigger' => 'mention'];
+        }
+        return null;
+    }
+
+    /**
+     * Owner-only /approve and /unapprove commands inside a group or supergroup.
+     */
+    private function approval(int $chat, string $action, string $argument, ?int $thread = null): void
+    {
+        if ($action === 'unapprove') {
+            $this->closeChat($chat);
+            $this->state->revokeGroup($chat);
+            ($this->say)("Removed group {$chat} from the allowlist.");
+            $this->notify($chat, 'Removed this group from the allowlist.', $thread);
+            return;
+        }
+        $existing = $this->groupAccess($chat) ?? ['who' => 'owner', 'trigger' => 'mention'];
+        $who = $existing['who'];
+        $trigger = $existing['trigger'];
+        $tokens = $argument === '' ? [] : (preg_split('/\s+/', strtolower($argument)) ?: []);
+        foreach ($tokens as $token) {
+            if ($token === 'all') {
+                $trigger = 'all';
+            } elseif ($token === 'mention') {
+                $trigger = 'mention';
+            } elseif (in_array($token, ['everyone', 'members', 'open'], true)) {
+                $who = 'everyone';
+            } elseif ($token === 'owner') {
+                $who = 'owner';
+            } else {
+                $this->notify($chat, "Usage: /approve [mention|all] [owner|everyone]\nDefaults: mention (reply on @mention, reply, or /command) and owner (only you can talk to me).", $thread);
+                return;
+            }
+        }
+        $this->state->approveGroup($chat, $who, $trigger);
+        ($this->say)("Approved group {$chat} (who={$who}, trigger={$trigger}).");
+        $whoLabel = $who === 'everyone' ? 'everyone' : 'owner only';
+        $triggerLabel = $trigger === 'all' ? 'all messages' : '@mention or reply';
+        $note = $trigger === 'all' ? "\nNote: disable Group Privacy in @BotFather if you want me to see messages without @mention." : '';
+        $this->notify($chat, "Approved this group ({$whoLabel} · {$triggerLabel}).\nUse /approve all, /approve mention, /approve everyone, /approve owner, or /unapprove.{$note}", $thread);
+    }
+
+    /** Closes every conversation (main chat + forum topics) belonging to $chat. */
+    private function closeChat(int $chat): void
+    {
+        $prefix = $chat . ':';
+        foreach (array_keys($this->conversations) as $key) {
+            $id = (string) $key;
+            if ($id === (string) $chat || str_starts_with($id, $prefix)) {
+                $this->conversations[$key]->close();
+                unset($this->conversations[$key]);
+            }
+        }
+    }
+
+    /**
+     * The forum topic's thread ID when a message belongs to a named topic, else null.
+     *
+     * @param array<string, mixed> $message
+     */
+    private static function thread(array $message): ?int
+    {
+        if (($message['is_topic_message'] ?? false) !== true) {
+            return null;
+        }
+        $thread = (int) ($message['message_thread_id'] ?? 0);
+        return $thread > 0 ? $thread : null;
+    }
+
+    /**
+     * Whether a group message explicitly addresses this bot via @mention or reply.
+     *
+     * @param array<string, mixed> $message
+     */
+    private function addressed(array $message): bool
+    {
+        $reply = $message['reply_to_message'] ?? null;
+        if (is_array($reply) && ($reply['from']['is_bot'] ?? false) === true) {
+            $replyUser = (string) ($reply['from']['username'] ?? '');
+            if ($this->username === '' || $replyUser === '' || strcasecmp($replyUser, $this->username) === 0) {
+                return true;
+            }
+        }
+        if ($this->username === '') {
+            return false;
+        }
+        $text = (string) ($message['text'] ?? $message['caption'] ?? '');
+        return preg_match('/(^|[^\w])@' . preg_quote($this->username, '/') . '\b/i', $text) === 1;
+    }
+
+    private function conversation(int $chat, ?int $thread = null): Conversation
+    {
+        $key = State::key($chat, $thread);
+        return $this->conversations[$key] ??= new Conversation($chat, $this->telegram, $this->state, $this->settings, $this->remindersChanged(...), $this->reminded(...), $thread);
     }
 
     /**
@@ -495,29 +679,30 @@ final class Gateway
      * the efforts to pick from. With words: the model of that name, or the
      * models whose names hold them.
      */
-    private function model(int $chat, string $argument): void
+    private function model(int $chat, string $argument, ?int $thread = null): void
     {
         $catalog = $this->catalog();
         if ($catalog === null) {
-            $this->notify($chat, 'Could not list the models: `bia models` failed. /status may say why.');
+            $this->notify($chat, 'Could not list the models: `bia models` failed. /status may say why.', $thread);
             return;
         }
+        $key = State::key($chat, $thread);
         $models = $catalog['models'];
         if ($argument !== '') {
             if (in_array($argument, $models, true) || (str_contains($argument, '/') && !str_contains($argument, ' '))) {
-                $this->state->set("model:{$chat}", $argument);
-                $this->conversation($chat)->reconfigure();
-                $this->notify($chat, "Model: {$argument}. From your next message on.");
+                $this->state->set("model:{$key}", $argument);
+                $this->conversation($chat, $thread)->reconfigure();
+                $this->notify($chat, "Model: {$argument}. From your next message on.", $thread);
                 return;
             }
             $models = array_values(array_filter($models, static fn (string $model): bool => stripos($model, $argument) !== false));
             if ($models === []) {
-                $this->notify($chat, "No model's name holds \"{$argument}\". /model lists them all.");
+                $this->notify($chat, "No model's name holds \"{$argument}\". /model lists them all.", $thread);
                 return;
             }
-            $this->showPicker($chat, ['provider' => null, 'models' => $models, 'page' => 0]);
+            $this->showPicker($chat, ['provider' => null, 'models' => $models, 'page' => 0], thread: $thread);
         } else {
-            $this->showPicker($chat, ['provider' => null, 'models' => [], 'page' => 0]);
+            $this->showPicker($chat, ['provider' => null, 'models' => [], 'page' => 0], thread: $thread);
         }
     }
 
@@ -531,14 +716,15 @@ final class Gateway
      *
      * @param array{provider: ?string, models: list<string>, page: int} $picker
      */
-    private function showPicker(int $chat, array $picker, int $message = 0): void
+    private function showPicker(int $chat, array $picker, int $message = 0, ?int $thread = null): void
     {
         $catalog = $this->catalog;
         if ($catalog === null) {
             return;
         }
-        $current = $this->state->get("model:{$chat}") ?? $this->settings->model ?? $catalog['current'];
-        $chosen = $this->state->get("effort:{$chat}");
+        $key = State::key($chat, $thread);
+        $current = $this->state->get("model:{$key}") ?? $this->settings->model ?? $catalog['current'];
+        $chosen = $this->state->get("effort:{$key}");
         $default = $this->settings->effort ?? $catalog['effort'];
         $keyboard = [];
         if ($picker['models'] === []) {
@@ -575,7 +761,7 @@ final class Gateway
         $parameters = ['chat_id' => $chat, 'text' => $text, 'reply_markup' => ['inline_keyboard' => $keyboard]];
         try {
             if ($message === 0) {
-                $sent = $this->telegram->deliver('sendMessage', $parameters);
+                $sent = $this->telegram->deliver('sendMessage', ($thread !== null ? ['message_thread_id' => $thread] : []) + $parameters);
                 $message = (int) ($sent['message_id'] ?? 0);
             } else {
                 $this->telegram->call('editMessageText', ['message_id' => $message, ...$parameters]);
@@ -586,9 +772,9 @@ final class Gateway
             }
         }
         if ($message !== 0) {
-            $this->pickers[$chat][$message] = $picker;
-            if (count($this->pickers[$chat]) > 10) {
-                $this->pickers[$chat] = array_slice($this->pickers[$chat], -10, null, true);
+            $this->pickers[$key][$message] = $picker;
+            if (count($this->pickers[$key]) > 10) {
+                $this->pickers[$key] = array_slice($this->pickers[$key], -10, null, true);
             }
         }
     }
@@ -619,9 +805,10 @@ final class Gateway
      *
      * @return string|null What was done, or null when the picker is no longer known.
      */
-    private function picked(int $chat, string $kind, string $value, int $message): ?string
+    private function picked(int $chat, string $kind, string $value, int $message, ?int $thread = null): ?string
     {
-        $picker = $this->pickers[$chat][$message] ?? null;
+        $key = State::key($chat, $thread);
+        $picker = $this->pickers[$key][$message] ?? null;
         $catalog = $this->catalog;
         if ($picker === null || $catalog === null) {
             return null;
@@ -646,15 +833,15 @@ final class Gateway
             if ($model === null) {
                 return null;
             }
-            $this->state->set("model:{$chat}", $model);
-            $this->conversation($chat)->reconfigure();
+            $this->state->set("model:{$key}", $model);
+            $this->conversation($chat, $thread)->reconfigure();
             $done = "Model: {$model}";
         } elseif ($kind === 'e' && ($value === 'default' || in_array($value, $catalog['efforts'], true))) {
-            $this->state->set("effort:{$chat}", $value === 'default' ? null : $value);
-            $this->conversation($chat)->reconfigure();
+            $this->state->set("effort:{$key}", $value === 'default' ? null : $value);
+            $this->conversation($chat, $thread)->reconfigure();
             $done = 'Thinking: ' . $value;
         }
-        $this->showPicker($chat, $picker, $message);
+        $this->showPicker($chat, $picker, $message, $thread);
         return $done;
     }
 
@@ -689,13 +876,13 @@ final class Gateway
     /**
      * /reminders: each with its buttons, to pause, resume or cancel it.
      */
-    private function showReminders(int $chat, int $message = 0): void
+    private function showReminders(int $chat, int $message = 0, ?int $thread = null): void
     {
-        [$text, $keyboard] = $this->remindersMessage($chat);
+        [$text, $keyboard] = $this->remindersMessage($chat, $thread);
         $parameters = ['chat_id' => $chat, 'text' => $text, 'reply_markup' => ['inline_keyboard' => $keyboard]];
         try {
             $message === 0
-                ? $this->telegram->deliver('sendMessage', $parameters)
+                ? $this->telegram->deliver('sendMessage', ($thread !== null ? ['message_thread_id' => $thread] : []) + $parameters)
                 : $this->telegram->call('editMessageText', ['message_id' => $message, ...$parameters]);
         } catch (TelegramError $error) {
             if (!str_contains($error->getMessage(), 'not modified')) {
@@ -707,9 +894,9 @@ final class Gateway
     /**
      * @return array{string, list<list<array{text: string, callback_data: string}>>}
      */
-    private function remindersMessage(int $chat): array
+    private function remindersMessage(int $chat, ?int $thread = null): array
     {
-        $reminders = $this->reminders->list($chat);
+        $reminders = $this->reminders->list($chat, $thread);
         if ($reminders === []) {
             return ['No reminders. Ask me for one, like: remind me at 5 to call mom, or every morning at 7, tell me the weather.', []];
         }
@@ -732,7 +919,7 @@ final class Gateway
      *
      * @return string|null What was done, or null when that reminder is no longer there.
      */
-    private function changeReminder(int $chat, string $action, int $id, int $message): ?string
+    private function changeReminder(int $chat, string $action, int $id, int $message, ?int $thread = null): ?string
     {
         $done = match ($action) {
             'p' => $this->reminders->pause($chat, $id) ? "Paused #{$id}" : null,
@@ -740,14 +927,14 @@ final class Gateway
             default => $this->reminders->cancel($chat, $id) ? "Cancelled #{$id}" : null,
         };
         $this->remindersChanged();
-        $this->showReminders($chat, $message);
+        $this->showReminders($chat, $message, $thread);
         return $done;
     }
 
-    private function notify(int $chat, string $text): void
+    private function notify(int $chat, string $text, ?int $thread = null): void
     {
         try {
-            $this->telegram->deliver('sendMessage', ['chat_id' => $chat, 'text' => $text]);
+            $this->telegram->deliver('sendMessage', ['chat_id' => $chat, 'text' => $text] + ($thread !== null ? ['message_thread_id' => $thread] : []));
         } catch (TelegramError $error) {
             ($this->say)("Telegram: {$error->getMessage()}");
         }

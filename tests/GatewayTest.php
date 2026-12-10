@@ -323,6 +323,117 @@ final class GatewayTest extends TestCase
         self::assertSame(['Nothing new today', 'Echo: hi'], $fake->said());
     }
 
+    public function testOwnerApprovesGroupAndControlsTriggerAndMembers(): void
+    {
+        $fake = new FakeTelegram();
+        $state = new State($this->home . '/telegram/state.sqlite');
+        $state->set('owner', '5');
+        $groupMsg = static fn (int $chat, int $from, string $text, string $type = 'group', string $name = 'Alice'): array => [
+            'message' => [
+                'message_id' => random_int(1, 9999),
+                'chat' => ['id' => $chat, 'type' => $type],
+                'from' => ['id' => $from, 'first_name' => $name],
+                'text' => $text,
+            ],
+        ];
+
+        $fake->batches = [
+            // Unapproved group and non-owner /approve are ignored.
+            [$groupMsg(-100, 9, '/approve', 'group', 'Bob'), $groupMsg(-100, 5, '@test_bot before', 'group', 'Owner')],
+            // Owner approves with defaults (owner only, @mention).
+            [$groupMsg(-100, 5, '/approve', 'group', 'Owner')],
+            // Unmentioned owner message and non-owner mention are ignored; owner @mention is answered.
+            [$groupMsg(-100, 5, 'plain ignored', 'group', 'Owner'), $groupMsg(-100, 9, '@test_bot bob ignored', 'group', 'Bob'), $groupMsg(-100, 5, '@test_bot hello', 'group', 'Owner')],
+        ];
+
+        Run::loop(function (Cancellation $cancellation) use ($fake, $state, $groupMsg): void {
+            $gateway = new Gateway($this->settings(), $fake->telegram(), $state, static function (): void {});
+            \Crab\Engine\Async\Task::spawn(\Crab\Engine\EventLoop::current(), static function () use ($fake, $cancellation, $groupMsg): void {
+                Run::until(static fn (): bool => in_array('Echo: [Owner]: hello', $fake->said(), true));
+                // Owner opens to all messages & everyone, and non-owner sends a plain message.
+                $fake->batches[] = [$groupMsg(-100, 5, '/approve all everyone', 'group', 'Owner')];
+                $fake->batches[] = [$groupMsg(-100, 9, 'hey all', 'group', 'Bob')];
+                Run::until(static fn (): bool => in_array('Echo: [Bob]: hey all', $fake->said(), true));
+                // Group migrates to supergroup -10012345 and inherits approval + session.
+                $fake->batches[] = [['message' => ['message_id' => 999, 'chat' => ['id' => -100, 'type' => 'group'], 'from' => ['id' => 5], 'migrate_to_chat_id' => -10012345]]];
+                $fake->batches[] = [$groupMsg(-10012345, 9, 'after migrate', 'supergroup', 'Bob')];
+                Run::until(static fn (): bool => array_filter($fake->said(), static fn (string $t): bool => str_contains($t, 'Echo: [Bob]: after migrate')) !== []);
+                // Owner unapproves the supergroup.
+                $fake->batches[] = [$groupMsg(-10012345, 5, '/unapprove', 'supergroup', 'Owner')];
+                Run::until(static fn (): bool => count(array_filter($fake->said(), static fn (string $t): bool => str_contains($t, 'Removed this group'))) === 1);
+                $cancellation->cancel();
+            });
+            try {
+                $gateway->run($cancellation);
+            } catch (\Crab\Engine\Async\CancelledException) {
+            }
+        });
+
+        $said = $fake->said();
+        self::assertStringContainsString('Approved this group (owner only · @mention or reply)', $said[0]);
+        self::assertContains('Echo: [Owner]: hello', $said);
+        self::assertContains('Echo: [Bob]: hey all', $said);
+        $migrated = array_values(array_filter($said, static fn (string $t): bool => str_contains($t, 'Echo: [Bob]: after migrate')));
+        self::assertCount(1, $migrated);
+        self::assertStringContainsString('(resumed ', $migrated[0], 'Supergroup migration keeps the Bia session.');
+        self::assertNotContains('Echo: [Owner]: plain ignored', $said);
+        self::assertNotContains('Echo: [Bob]: bob ignored', $said);
+        self::assertNull($state->group(-100));
+        self::assertNull($state->group(-10012345));
+    }
+
+    public function testForumTopicsHaveIsolatedSessionsRepliesAndReminders(): void
+    {
+        $fake = new FakeTelegram();
+        $state = new State($this->home . '/telegram/state.sqlite');
+        $state->set('owner', '5');
+        $state->approveGroup(-100999, 'owner', 'all');
+        $reminders = new \Stand\Reminders($this->home . '/telegram/state.sqlite');
+        $reminders->add(-100999, 'Topic 10 ping', time() + 3600, 'none', 10);
+
+        $topicMsg = static fn (int $thread, string $text): array => [
+            'message' => [
+                'message_id' => random_int(1, 9999),
+                'chat' => ['id' => -100999, 'type' => 'supergroup'],
+                'from' => ['id' => 5, 'first_name' => 'Owner'],
+                'is_topic_message' => true,
+                'message_thread_id' => $thread,
+                'text' => $text,
+            ],
+        ];
+
+        $fake->batches = [
+            [$topicMsg(10, 'from ten'), $topicMsg(20, 'from twenty')],
+        ];
+
+        Run::loop(function (Cancellation $cancellation) use ($fake, $state, $topicMsg): void {
+            $gateway = new Gateway($this->settings(), $fake->telegram(), $state, static function (): void {});
+            \Crab\Engine\Async\Task::spawn(\Crab\Engine\EventLoop::current(), static function () use ($fake, $cancellation, $topicMsg): void {
+                Run::until(static fn (): bool => in_array('Echo: [Owner]: from ten', $fake->said(), true) && in_array('Echo: [Owner]: from twenty', $fake->said(), true));
+                $fake->batches[] = [$topicMsg(10, '/reminders'), $topicMsg(20, '/reminders'), $topicMsg(10, '/new')];
+                Run::until(static fn (): bool => in_array('Started a new conversation.', $fake->said(), true));
+                $cancellation->cancel();
+            });
+            try {
+                $gateway->run($cancellation);
+            } catch (\Crab\Engine\Async\CancelledException) {
+            }
+        });
+
+        $sent = $fake->sent('sendMessage');
+        $forTopic = static fn (int $thread): array => array_values(array_map(
+            static fn (array $m): string => (string) $m['text'],
+            array_filter($sent, static fn (array $m): bool => ($m['message_thread_id'] ?? null) === $thread),
+        ));
+
+        self::assertContains('Echo: [Owner]: from ten', $forTopic(10));
+        self::assertContains('Echo: [Owner]: from twenty', $forTopic(20));
+        self::assertStringContainsString('Topic 10 ping', implode("\n", $forTopic(10)));
+        self::assertStringContainsString('No reminders.', implode("\n", $forTopic(20)));
+        self::assertNull($state->session(-100999, 10), '/new in topic 10 cleared only topic 10.');
+        self::assertNotNull($state->session(-100999, 20), 'Topic 20 kept its own session.');
+    }
+
     private function settings(): Settings
     {
         return new Settings('123:token', $this->home, $this->home . '/workspace', [PHP_BINARY, __DIR__ . '/Fixtures/bia.php']);

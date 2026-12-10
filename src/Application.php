@@ -16,7 +16,7 @@ use Crab\Engine\EventLoop\StreamSelectEventLoop;
  */
 final class Application
 {
-    public const VERSION = '0.3.1';
+    public const VERSION = '0.3.2';
 
     /**
      * @param list<string> $arguments
@@ -68,9 +68,12 @@ final class Application
         $at = array_search('--chat', $arguments, true);
         $chat = $at === false ? '' : (string) ($arguments[$at + 1] ?? '');
         if (preg_match('/^-?\d+$/', $chat) !== 1) {
-            throw new \InvalidArgumentException('Usage: stand mcp --chat <chat id>');
+            throw new \InvalidArgumentException('Usage: stand mcp --chat <chat id> [--thread <thread id>]');
         }
-        (new Mcp(new Reminders(Settings::statePath()), (int) $chat))->serve(STDIN, STDOUT);
+        $threadAt = array_search('--thread', $arguments, true);
+        $threadRaw = $threadAt === false ? '' : (string) ($arguments[$threadAt + 1] ?? '');
+        $thread = preg_match('/^\d+$/', $threadRaw) === 1 ? (int) $threadRaw : null;
+        (new Mcp(new Reminders(Settings::statePath()), (int) $chat, $thread))->serve(STDIN, STDOUT);
         return 0;
     }
 

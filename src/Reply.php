@@ -49,6 +49,7 @@ final class Reply
         private readonly int $chat,
         private readonly Telegram $telegram,
         private bool $richMessages = false,
+        private readonly ?int $thread = null,
     ) {}
 
     /** Rich messages from the next step on, or classic ones. */
@@ -190,7 +191,7 @@ final class Reply
             if ($this->richMessages) {
                 $this->showDraft($text);
             } elseif ($text === '') {
-                $this->telegram->call('sendChatAction', ['chat_id' => $this->chat, 'action' => 'typing']);
+                $this->telegram->call('sendChatAction', $this->target(['action' => 'typing']));
             } else {
                 $this->showLive($text);
             }
@@ -207,7 +208,7 @@ final class Reply
             return;
         }
         if ($this->live === null) {
-            $sent = $this->telegram->call('sendMessage', ['chat_id' => $this->chat, 'text' => Html::from($shown), 'parse_mode' => 'HTML']);
+            $sent = $this->telegram->call('sendMessage', $this->target(['text' => Html::from($shown), 'parse_mode' => 'HTML']));
             $this->live = (int) ($sent['message_id'] ?? 0) ?: null;
         } else {
             $this->edit($this->live, $shown);
@@ -219,11 +220,10 @@ final class Reply
     {
         if ($text !== '' && $this->richDraft) {
             try {
-                $this->telegram->call('sendRichMessageDraft', [
-                    'chat_id' => $this->chat,
+                $this->telegram->call('sendRichMessageDraft', $this->target([
                     'draft_id' => $this->draft,
                     'rich_message' => ['markdown' => Markdown::prepare(mb_substr($text, 0, self::RICH))],
-                ]);
+                ]));
                 return;
             } catch (TelegramError $error) {
                 if ($error->getCode() !== 400) {
@@ -232,12 +232,11 @@ final class Reply
                 $this->richDraft = false;
             }
         }
-        $this->telegram->call('sendMessageDraft', [
-            'chat_id' => $this->chat,
+        $this->telegram->call('sendMessageDraft', $this->target([
             'draft_id' => $this->draft,
             // The end of a long text: the newest is what is worth watching.
             'text' => mb_strlen($text) > self::PLAIN ? '…' . mb_substr($text, -self::PLAIN) : $text,
-        ]);
+        ]));
     }
 
     /**
@@ -292,10 +291,9 @@ final class Reply
         }
         foreach (Markdown::split($text, self::RICH) as $part) {
             try {
-                $this->telegram->deliver('sendRichMessage', [
-                    'chat_id' => $this->chat,
+                $this->telegram->deliver('sendRichMessage', $this->target([
                     'rich_message' => ['markdown' => Markdown::prepare($part)],
-                ]);
+                ]));
                 continue;
             } catch (TelegramError $error) {
                 if ($error->getCode() !== 400) {
@@ -313,7 +311,7 @@ final class Reply
     private function classic(string $markdown): void
     {
         try {
-            $this->telegram->deliver('sendMessage', ['chat_id' => $this->chat, 'text' => Html::from($markdown), 'parse_mode' => 'HTML']);
+            $this->telegram->deliver('sendMessage', $this->target(['text' => Html::from($markdown), 'parse_mode' => 'HTML']));
         } catch (TelegramError $error) {
             if ($error->getCode() !== 400) {
                 fwrite(STDERR, "stand: a reply was not delivered: {$error->getMessage()}\n");
@@ -326,9 +324,20 @@ final class Reply
     private function plain(string $text): void
     {
         try {
-            $this->telegram->deliver('sendMessage', ['chat_id' => $this->chat, 'text' => $text]);
+            $this->telegram->deliver('sendMessage', $this->target(['text' => $text]));
         } catch (TelegramError $error) {
             fwrite(STDERR, "stand: a reply was not delivered: {$error->getMessage()}\n");
         }
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     * @return array<string, mixed>
+     */
+    private function target(array $parameters): array
+    {
+        return ['chat_id' => $this->chat]
+            + ($this->thread !== null ? ['message_thread_id' => $this->thread] : [])
+            + $parameters;
     }
 }

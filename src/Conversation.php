@@ -44,6 +44,8 @@ final class Conversation
     private ?string $failure = null;
     private ?float $failedAt = null;
 
+    private readonly string $key;
+
     /**
      * @param (\Closure(): void)|null $changed Told when Bia may have changed the reminders, or has gone quiet.
      * @param (\Closure(int, bool): void)|null $reminded Told, once its turn is over, whether Bia did a reminder.
@@ -55,9 +57,11 @@ final class Conversation
         private readonly Settings $settings,
         private readonly ?\Closure $changed = null,
         private readonly ?\Closure $reminded = null,
+        private readonly ?int $thread = null,
     ) {
-        $format = $state->get("format:{$chat}");
-        $this->reply = new Reply($chat, $telegram, $format === null ? $settings->rich : $format === 'rich');
+        $this->key = State::key($chat, $thread);
+        $format = $state->get("format:{$this->key}");
+        $this->reply = new Reply($chat, $telegram, $format === null ? $settings->rich : $format === 'rich', $thread);
     }
 
     /**
@@ -67,13 +71,13 @@ final class Conversation
      */
     public function status(): array
     {
-        $format = $this->state->get("format:{$this->chat}");
+        $format = $this->state->get("format:{$this->key}");
         return [
             'working' => $this->working,
             'pid' => $this->process?->pid(),
-            'session' => $this->state->session($this->chat),
-            'model' => $this->model ?? $this->state->get("model:{$this->chat}"),
-            'effort' => $this->effort ?? $this->state->get("effort:{$this->chat}"),
+            'session' => $this->state->session($this->chat, $this->thread),
+            'model' => $this->model ?? $this->state->get("model:{$this->key}"),
+            'effort' => $this->effort ?? $this->state->get("effort:{$this->key}"),
             'version' => $this->version,
             'tokens' => $this->tokens,
             'rich' => $format === null ? $this->settings->rich : $format === 'rich',
@@ -95,9 +99,9 @@ final class Conversation
      */
     public function toggleFormat(): bool
     {
-        $format = $this->state->get("format:{$this->chat}");
+        $format = $this->state->get("format:{$this->key}");
         $rich = !($format === null ? $this->settings->rich : $format === 'rich');
-        $this->state->set("format:{$this->chat}", $rich ? 'rich' : 'classic');
+        $this->state->set("format:{$this->key}", $rich ? 'rich' : 'classic');
         $this->reply->format($rich);
         return $rich;
     }
@@ -119,7 +123,7 @@ final class Conversation
         if (!$this->working) {
             $this->generation++;
             $this->working = true;
-            $this->state->working($this->chat, true);
+            $this->state->working($this->chat, true, $this->thread);
             $this->push(['type' => '.begin']);
         }
         $this->write($images === [] ? ['type' => 'message', 'text' => $text] : ['type' => 'message', 'text' => $text, 'images' => $images]);
@@ -157,7 +161,7 @@ final class Conversation
     {
         $this->stayAwake();
         if ($forget) {
-            $this->state->keepSession($this->chat, null);
+            $this->state->keepSession($this->chat, null, $this->thread);
         }
         $process = $this->process;
         if ($process === null) {
@@ -171,7 +175,7 @@ final class Conversation
         $closedGeneration = ++$this->generation;
         if ($this->working) {
             $this->working = false;
-            $this->state->working($this->chat, false);
+            $this->state->working($this->chat, false, $this->thread);
             $this->push(['type' => '.closed', 'generation' => $closedGeneration]);
         }
         $process->stop(5.0);
@@ -185,15 +189,15 @@ final class Conversation
         }
         $command = [...$this->settings->bia, '--stdio', '--mcp-config', $this->tools()];
         // The chat's own choice (/model), else Stand's, else Bia's.
-        $model = $this->state->get("model:{$this->chat}") ?? $this->settings->model;
-        $effort = $this->state->get("effort:{$this->chat}") ?? $this->settings->effort;
+        $model = $this->state->get("model:{$this->key}") ?? $this->settings->model;
+        $effort = $this->state->get("effort:{$this->key}") ?? $this->settings->effort;
         if ($model !== null) {
             array_push($command, '--model', $model);
         }
         if ($effort !== null) {
             array_push($command, '--effort', $effort);
         }
-        $session = $this->state->session($this->chat);
+        $session = $this->state->session($this->chat, $this->thread);
         if ($session !== null) {
             array_push($command, '--resume', $session);
         }
@@ -259,10 +263,15 @@ final class Conversation
     private function tools(): string
     {
         $self = Settings::self();
-        $file = dirname($this->settings->state()) . "/mcp-{$this->chat}.json";
+        $suffix = $this->thread === null ? (string) $this->chat : "{$this->chat}-{$this->thread}";
+        $file = dirname($this->settings->state()) . "/mcp-{$suffix}.json";
+        $args = [...array_slice($self, 1), 'mcp', '--chat', (string) $this->chat];
+        if ($this->thread !== null) {
+            array_push($args, '--thread', (string) $this->thread);
+        }
         $config = json_encode(['mcpServers' => ['stand' => [
             'command' => $self[0],
-            'args' => [...array_slice($self, 1), 'mcp', '--chat', (string) $this->chat],
+            'args' => $args,
             'env' => ['BIA_HOME' => $this->settings->home],
         ]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         if (!is_dir(dirname($file))) {
@@ -346,7 +355,7 @@ final class Conversation
             case 'session':
                 $session = $event['session'] ?? $event['id'] ?? null;
                 if (is_string($session) && $session !== '') {
-                    $this->state->keepSession($this->chat, $session);
+                    $this->state->keepSession($this->chat, $session, $this->thread);
                 }
                 break;
             case 'text_delta':
@@ -356,7 +365,7 @@ final class Conversation
                 // A turn Bia started on its own, as a plugin may have it: its reply goes out as any other.
                 if (!$this->working) {
                     $this->working = true;
-                    $this->state->working($this->chat, true);
+                    $this->state->working($this->chat, true, $this->thread);
                     $this->reply->begin();
                 }
                 break;
@@ -435,7 +444,7 @@ final class Conversation
             $this->close(); // the next message starts it with the model chosen
         }
         ($this->changed)?->__invoke(); // a reminder that waited for this turn goes now
-        $this->state->working($this->chat, false);
+        $this->state->working($this->chat, false, $this->thread);
         $this->questions = [];
         $this->stayAwake();
         if ($this->process !== null) {
@@ -473,6 +482,7 @@ final class Conversation
         $text = (string) ($event['text'] ?? '');
         $sent = $this->telegram->deliver('sendMessage', array_filter([
             'chat_id' => $this->chat,
+            'message_thread_id' => $this->thread,
             'text' => $text,
             'reply_markup' => $keyboard === [] ? null : ['inline_keyboard' => $keyboard],
         ]));

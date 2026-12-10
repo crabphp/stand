@@ -15,6 +15,7 @@ final readonly class Settings
 {
     /**
      * @param list<string> $bia
+     * @param list<int> $groups Static group chat IDs allowed in config.
      */
     public function __construct(
         public string $token,
@@ -26,6 +27,7 @@ final readonly class Settings
         public bool $rich = false,
         public ?string $model = null,
         public ?string $effort = null,
+        public array $groups = [],
     ) {}
 
     public static function home(): string
@@ -49,6 +51,9 @@ final readonly class Settings
             throw new \RuntimeException('No bot token yet: run stand setup, or set telegram.token in ' . self::file($home) . '.');
         }
         $bia = $values['bia'] ?? 'bia';
+        $groups = is_array($telegram['groups'] ?? null)
+            ? array_values(array_map(intval(...), array_filter($telegram['groups'], is_numeric(...))))
+            : [];
         return new self(
             $token,
             $home,
@@ -59,6 +64,7 @@ final readonly class Settings
             ($telegram['format'] ?? 'classic') === 'rich',
             is_string($values['model'] ?? null) && $values['model'] !== '' ? $values['model'] : null,
             is_string($values['effort'] ?? null) && $values['effort'] !== '' ? $values['effort'] : null,
+            $groups,
         );
     }
 

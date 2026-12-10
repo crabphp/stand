@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2 (2026-12-10)
+
+- Groups and supergroups: add the bot to a group and run `/approve`
+  (owner-only) to add its chat ID to the allowlist. Defaults to owner
+  only and replying on `@mention`, reply to the bot, or `/command`.
+  Use `/approve all` or `/approve mention` to switch trigger mode,
+  `/approve everyone` or `/approve owner` to control who can talk to
+  Bia, and `/unapprove` to remove the group. Static `telegram.groups`
+  allowlist is also supported in `config.php`.
+- Automatic supergroup migration (`migrate_to_chat_id`): carries the
+  group's approval, Bia session, model/effort/format settings and
+  reminders to the new supergroup ID.
+- Forum Topics (`message_thread_id`): each topic gets its own isolated
+  Bia process, session, `/new`, `/model`, `/format`, `/status`, inline
+  buttons, MCP tools and reminders, with replies routed back into the
+  same topic.
+
 ## 0.3.1 (2026-12-09)
 
 Fixes from a code review:

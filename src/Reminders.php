@@ -70,35 +70,43 @@ final class Reminders
             // When one Bia failed is tried again: its own time stays, for a routine's next.
             $this->pdo->exec('ALTER TABLE reminders ADD COLUMN retry_at INTEGER');
         }
+        if (!in_array('thread', $columns, true)) {
+            $this->pdo->exec('ALTER TABLE reminders ADD COLUMN thread INTEGER');
+        }
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS reminders_pending ON reminders (done, paused, at)');
     }
 
     /** Tries a reminder gets, a minute apart, when Bia fails to do it. */
     public const TRIES = 3;
 
-    public function add(int $chat, string $task, int $at, string $repeat = 'none'): int
+    public function add(int $chat, string $task, int $at, string $repeat = 'none', ?int $thread = null): int
     {
         $repeat = self::repeat($repeat) ?? throw new \InvalidArgumentException('repeat is one of: ' . implode(', ', self::REPEATS) . ', or "every N minutes", hours, days or weeks.');
-        $this->pdo->prepare('INSERT INTO reminders (chat, task, at, repeat, created_at, day) VALUES (?, ?, ?, ?, ?, ?)')->execute([$chat, $task, $at, $repeat, time(), (int) date('j', $at)]);
+        $this->pdo->prepare('INSERT INTO reminders (chat, thread, task, at, repeat, created_at, day) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$chat, $thread, $task, $at, $repeat, time(), (int) date('j', $at)]);
         return (int) $this->pdo->lastInsertId();
     }
 
     /**
-     * A chat's reminders, soonest first.
+     * A chat's (or topic's) reminders, soonest first.
      *
-     * @return list<array{id: int, chat: int, task: string, at: int, repeat: string, paused: bool}>
+     * @return list<array{id: int, chat: int, thread: ?int, task: string, at: int, repeat: string, paused: bool}>
      */
-    public function list(int $chat): array
+    public function list(int $chat, ?int $thread = null): array
     {
-        $statement = $this->pdo->prepare('SELECT * FROM reminders WHERE chat = ? AND done = 0 ORDER BY at, id');
-        $statement->execute([$chat]);
+        if ($thread === null) {
+            $statement = $this->pdo->prepare('SELECT * FROM reminders WHERE chat = ? AND thread IS NULL AND done = 0 ORDER BY at, id');
+            $statement->execute([$chat]);
+        } else {
+            $statement = $this->pdo->prepare('SELECT * FROM reminders WHERE chat = ? AND thread = ? AND done = 0 ORDER BY at, id');
+            $statement->execute([$chat, $thread]);
+        }
         return array_map(self::row(...), $statement->fetchAll());
     }
 
     /**
      * What is due now, in every chat, soonest first; paused ones wait.
      *
-     * @return list<array{id: int, chat: int, task: string, at: int, repeat: string, paused: bool}>
+     * @return list<array{id: int, chat: int, thread: ?int, task: string, at: int, repeat: string, paused: bool}>
      */
     public function due(?int $now = null): array
     {
@@ -119,6 +127,11 @@ final class Reminders
     public function cancel(int $chat, int $id): bool
     {
         return $this->change('UPDATE reminders SET done = 1 WHERE chat = ? AND id = ? AND done = 0', $chat, $id);
+    }
+
+    public function migrateChat(int $from, int $to): void
+    {
+        $this->pdo->prepare('UPDATE reminders SET chat = ? WHERE chat = ?')->execute([$to, $from]);
     }
 
     public function pause(int $chat, int $id): bool
@@ -242,13 +255,14 @@ final class Reminders
 
     /**
      * @param array<string, mixed> $row
-     * @return array{id: int, chat: int, task: string, at: int, repeat: string, paused: bool}
+     * @return array{id: int, chat: int, thread: ?int, task: string, at: int, repeat: string, paused: bool}
      */
     private static function row(array $row): array
     {
         return [
             'id' => (int) $row['id'],
             'chat' => (int) $row['chat'],
+            'thread' => isset($row['thread']) && $row['thread'] !== null ? (int) $row['thread'] : null,
             'task' => (string) $row['task'],
             'at' => (int) $row['at'],
             'repeat' => (string) $row['repeat'],

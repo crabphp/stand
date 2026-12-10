@@ -17,6 +17,7 @@ final class Mcp
     public function __construct(
         private readonly Reminders $reminders,
         private readonly int $chat,
+        private readonly ?int $thread = null,
     ) {}
 
     /**
@@ -132,7 +133,7 @@ final class Mcp
         if ($repeat === null) {
             return self::result('repeat is one of: ' . implode(', ', Reminders::REPEATS) . ', or an interval as "every 15 minutes", "every 2 hours", "every 3 days" or "every 2 weeks".', false);
         }
-        $id = $this->reminders->add($this->chat, $task, max($at, time()), $repeat);
+        $id = $this->reminders->add($this->chat, $task, max($at, time()), $repeat, $this->thread);
         return self::result("Planned #{$id}: " . Reminders::describe(['at' => $at, 'repeat' => $repeat, 'paused' => false, 'task' => $task]));
     }
 
@@ -142,7 +143,7 @@ final class Mcp
     private function list(): array
     {
         $lines = ['Now is ' . self::now() . '.'];
-        foreach ($this->reminders->list($this->chat) as $reminder) {
+        foreach ($this->reminders->list($this->chat, $this->thread) as $reminder) {
             $lines[] = "#{$reminder['id']} " . Reminders::describe($reminder);
         }
         if (count($lines) === 1) {
